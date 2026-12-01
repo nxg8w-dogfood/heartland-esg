@@ -1,4 +1,6 @@
-import { Fragment, useId, type Dispatch, type SetStateAction } from 'react'
+import { Fragment, useId, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import { emptySpendFilter, filterSpendRows, spendFilterOptions, type SpendFilter } from '../calc/spendFilter'
+import { SpendFilterFields } from './SpendFilterFields'
 import { ActivityLinesSection } from '../activity/ActivityLinesSection'
 import type { ActivityLine } from '../calc/activity'
 import { category4Groups, category4SpendGroups, type Category4 } from '../calc/scope3'
@@ -27,6 +29,10 @@ export function FreightSection({ cat4, lines, setLines, spendLines, setSpendLine
   const hidden = spendLines.length - cat4.courier.length
   const docs = useRowDocuments('line', 'linjen', 'fakturaen')
   const lineName = (date: string) => `kurérlinje, ${formatDate(date)}`
+  const [filter, setFilter] = useState<SpendFilter>(emptySpendFilter)
+  const options = useMemo(() => spendFilterOptions(cat4.courier), [cat4.courier])
+  /** The filter narrows what is listed; the total below the table stays the category's own. */
+  const shownCourier = useMemo(() => filterSpendRows(cat4.courier, filter), [cat4.courier, filter])
   return (
     <>
       {docs.dialog}
@@ -45,6 +51,9 @@ export function FreightSection({ cat4, lines, setLines, spendLines, setSpendLine
       <section aria-labelledby={`${id}-courier`}>
         <h3 id={`${id}-courier`}>Kurér og pakkelevering</h3>
         {cat4.courier.length > 0 && (
+          <SpendFilterFields filter={filter} setFilter={setFilter} options={options} groupLabel="Type" shown={shownCourier.length} total={cat4.courier.length} />
+        )}
+        {cat4.courier.length > 0 && (
           <div className="table-wrap">
             <table>
               <caption className="visually-hidden">Kurér og pakkelevering i perioden</caption>
@@ -59,7 +68,7 @@ export function FreightSection({ cat4, lines, setLines, spendLines, setSpendLine
                 </tr>
               </thead>
               <tbody>
-                {cat4.courier.map((r) => (
+                {shownCourier.map((r) => (
                   <Fragment key={r.line.id}>
                   <tr>
                     <td>
