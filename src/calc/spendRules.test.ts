@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { factors } from '../data/factors'
 import { accountRules, postingRules } from '../data/scope3Rules'
 import { spendFactorRegister } from '../data/spendFactorRegister'
-import { builtinRuleBook, classify, classifyLedger, counts, hitLabel, ledgerSpendLines, ledgerSummary, withRuleEdits, type ManualAction, type Posting, type PostingRuleEdit, type Rule, type RuleBook } from './ledger'
+import { builtinRuleBook, classify, classifyLedger, counts, hitLabel, ledgerSpendLines, ledgerSummary, migrateRuleEdits, withoutDisabled, type ManualAction, type OwnPostingRule, type Posting, type PostingRuleEdit, type Rule, type RuleBook } from './ledger'
 import { parseScope3Category, postingRuleMatches, toHandling, type AccountRule, type PostingRule } from './spendRules'
 
 const posting = (o: Partial<Posting> = {}): Posting => ({
@@ -225,68 +225,70 @@ describe('the ESG owner\'s seed rules', () => {
   })
 })
 
-describe('a company\'s changes to posting rules (ADR 0018)', () => {
-  const edit = (o: Partial<PostingRuleEdit> = {}): PostingRuleEdit => ({
-    id: 'e1', ruleId: 'R10', handling: 'include', factorId: 'f-exio-obs-dk', moveTo: null, reason: 'Rettet', editedOn: '2026-11-13', ...o,
-  })
+describe('approved rules are immutable (ADR 0046)', () => {
   const excludingRule = prule({ handling: 'exclude', factorCode: 'EXIO-OBS' })
-  const run = (edits: PostingRuleEdit[], rules = [excludingRule], p = posting({ text: 'DSB ' })) =>
-    classifyLedger({ postings: [p], rules: [], manual: {}, ruleEdits: edits }, book([account()], rules))[0]
+  const mine = (o: Partial<OwnPostingRule> = {}): OwnPostingRule => ({
+    ...excludingRule, id: 'E1', handling: 'include', factorCode: null, factorId: 'f-exio-obs-dk',
+    reason: 'Egen regel', approvedOn: '', own: true, editedOn: '2026-12-01', ...o,
+  })
+  const run = (over: Partial<Parameters<typeof classifyLedger>[0]>, rules = [excludingRule], p = posting({ text: 'DSB ' })) =>
+    classifyLedger({ postings: [p], rules: [], manual: {}, ...over }, book([account()], rules))[0]
 
-  it('count an excluding rule\'s postings once it is changed to include, with the chosen factor', () => {
-    expect(run([])).toMatchObject({ status: 'excluded' })
-    const c = run([edit()])
-    expect(c).toMatchObject({ status: 'included', factorId: 'f-exio-obs-dk', reason: 'Rettet', hit: { kind: 'posting', rule: { id: 'R10' } } })
+  it('drops an approved rule that is switched off, so the account rule decides', () => {
+    expect(run({})).toMatchObject({ status: 'excluded', hit: { kind: 'posting' } })
+    expect(run({ disabledRules: [{ id: 'off-R10', ruleId: 'R10', reason: 'Gælder ikke os', editedOn: '2026-12-01' }] }))
+      .toMatchObject({ status: 'included', hit: { kind: 'account' } })
+  })
+
+  it('lets an own rule at a lower priority number win over an approved one', () => {
+    const c = run({ ownRules: [mine({ priority: excludingRule.priority - 1 })] })
+    expect(c).toMatchObject({ status: 'included', factorId: 'f-exio-obs-dk', reason: 'Egen regel', hit: { kind: 'posting', rule: { id: 'E1' } } })
     expect(counts(c)).toBe(true)
   })
 
-  it('fall back to the account\'s factor when the change gives none', () => {
-    expect(run([edit({ factorId: null })]).factorId).toBe('f-exio-land')
+  it('falls back to the account factor when an own rule names none', () => {
+    expect(run({ ownRules: [mine({ priority: 0, factorId: null })] }).factorId).toBe('f-exio-land')
   })
 
-  it('can exclude or move to another category', () => {
-    expect(run([edit({ handling: 'exclude' })])).toMatchObject({ status: 'excluded', factorId: null })
-    expect(run([edit({ moveTo: 1 })]).category).toBe(1)
-  })
-
-  it('keep the approved search word, priority and category scope', () => {
-    // The rule applies to category 6 only; a change doesn't widen it.
-    expect(run([edit()], [excludingRule], posting({ text: 'DSB ', account: '240003' })).hit.kind).toBe('posting')
-    const other = classifyLedger({ postings: [posting({ text: 'DSB ' })], rules: [], manual: {}, ruleEdits: [edit()] }, book([account({ category: 1 })], [excludingRule]))[0]
-    expect(other.hit.kind).toBe('account')
-  })
-
-  it('leave the approved rule as it is, and ignore a change to a rule that no longer exists', () => {
+  it('leaves the approved book untouched whatever is switched off', () => {
     const b = book([account()], [excludingRule])
-    const changed = withRuleEdits(b, [edit(), edit({ id: 'e2', ruleId: 'R99' })])
-    expect(changed.postingRules).toHaveLength(1)
-    expect(changed.postingRules[0]).toMatchObject({ handling: 'include', edit: { id: 'e1' } })
+    expect(withoutDisabled(b, [{ id: 'off-R10', ruleId: 'R10', reason: '', editedOn: '' }]).postingRules).toHaveLength(0)
     expect(b.postingRules[0].handling).toBe('exclude')
-    expect(withRuleEdits(b, [])).toBe(b)
+    expect(withoutDisabled(b, [])).toBe(b)
   })
 
-  it('still lose to an exception and a manual action', () => {
+  it('still loses to an exception and a manual action', () => {
     const p = posting({ text: 'DSB rejse ' })
-    const viaException = classifyLedger({ postings: [p], rules: [exception()], manual: {}, ruleEdits: [edit({ ruleId: 'R10' })] }, book([account()], [prule({ searchWord: 'DSB' })]))[0]
+    const rules = [prule({ searchWord: 'DSB' })]
+    const viaException = classifyLedger({ postings: [p], rules: [exception()], manual: {}, ownRules: [mine({ priority: 0 })] }, book([account()], rules))[0]
     expect(viaException.hit.kind).toBe('exception')
-    const viaManual = classifyLedger({ postings: [p], rules: [], manual: { p1: { postingId: 'p1', type: 'exclude', factorId: null, category: null, reason: 'x' } }, ruleEdits: [edit()] }, book([account()], [excludingRule]))[0]
+    const viaManual = classifyLedger(
+      { postings: [p], rules: [], manual: { p1: { postingId: 'p1', type: 'exclude', factorId: null, category: null, reason: 'x' } }, ownRules: [mine({ priority: 0 })] },
+      book([account()], [excludingRule]))[0]
     expect(viaManual.hit.kind).toBe('manual')
   })
 
-  it('mark a changed rule in its label', () => {
-    expect(hitLabel(run([edit()]).hit)).toBe('R10 «DSB » (ændret)')
-    expect(hitLabel(run([]).hit)).toBe('R10 «DSB »')
-  })
-
-  it('apply to the real R33 (architect consulting), excluded until changed', () => {
+  it('migrates a change written under ADR 0018 to the same outcome', () => {
+    // The old model edited R33 in place. The new one switches R33 off and puts an own rule where
+    // it stood — same search word, priority and scope, so the posting is classified identically.
     const r33 = postingRules.find((r) => r.id === 'R33')!
-    expect(r33.handling).toBe('exclude')
     const acc = accountRules.find((a) => a.include && (r33.appliesTo === null || a.category === r33.appliesTo))!
     const p = posting({ account: acc.account, supplier: r33.searchWord })
-    const before = classifyLedger({ postings: [p], rules: [], manual: {}, ruleEdits: [] })[0]
-    expect(before).toMatchObject({ status: 'excluded', hit: { kind: 'posting', rule: { id: 'R33' } } })
-    const after = classifyLedger({ postings: [p], rules: [], manual: {}, ruleEdits: [edit({ ruleId: 'R33' })] })[0]
+    const old: PostingRuleEdit = { id: 'e1', ruleId: 'R33', handling: 'include', factorId: 'f-exio-obs-dk', moveTo: null, reason: 'Rettet', editedOn: '2026-11-13' }
+
+    expect(classifyLedger({ postings: [p], rules: [], manual: {} })[0]).toMatchObject({ status: 'excluded', hit: { kind: 'posting', rule: { id: 'R33' } } })
+
+    const { disabled, own } = migrateRuleEdits([old], (n) => `E${n}`)
+    expect(disabled).toEqual([{ id: 'e1', ruleId: 'R33', reason: 'Afløst af egen regel (Rettet)', editedOn: '2026-11-13' }])
+    expect(own[0]).toMatchObject({ id: 'E1', searchWord: r33.searchWord, priority: r33.priority, appliesTo: r33.appliesTo, handling: 'include', factorId: 'f-exio-obs-dk' })
+
+    const after = classifyLedger({ postings: [p], rules: [], manual: {}, disabledRules: disabled, ownRules: own })[0]
     expect(after).toMatchObject({ status: 'included', factorId: 'f-exio-obs-dk' })
+  })
+
+  it('drops a migrated change whose approved rule no longer exists', () => {
+    const gone: PostingRuleEdit = { id: 'e9', ruleId: 'R999', handling: 'include', factorId: null, moveTo: null, reason: '', editedOn: '' }
+    expect(migrateRuleEdits([gone], (n) => `E${n}`)).toEqual({ disabled: [], own: [] })
   })
 })
 

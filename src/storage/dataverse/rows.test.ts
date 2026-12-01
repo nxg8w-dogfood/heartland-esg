@@ -59,12 +59,12 @@ function richAccount(): AccountData {
         { id: 'r-a', name: 'Revision', type: 'tag', active: true, conditions: [{ id: 'c1', field: 'account', operator: 'is', value: '6100' }], factorId: 'f-exio-obs-dk', category: 1, reason: 'Rådgivning' },
         { id: 'r-b', name: 'Bank', type: 'exclude', active: false, conditions: [{ id: 'c2', field: 'account', operator: 'startsWith', value: '10' }], factorId: null, category: 1, reason: 'Ikke klimarelevant' },
       ],
-      ruleEdits: [
-        { id: 're-a', ruleId: 'R23', handling: 'exclude', factorId: null, moveTo: null, reason: 'Gebyr — tjek', editedOn: '2026-11-13' },
-        { id: 're-b', ruleId: 'R33', handling: 'include', factorId: 'f-exio-obs-dk', moveTo: 1, reason: 'Arkitektrådgivning', editedOn: '2026-11-13' },
-      ], ownRules: [
-        { id: 'E1', priority: 5, searchWord: 'periodisering', appliesTo: null, handling: 'exclude', factorCode: null, moveTo: null, reason: 'Periodisering', approvedOn: '', own: true, editedOn: '2026-12-01' },
-        { id: 'E2', priority: 12, searchWord: 'Dorte Mandrup', appliesTo: 1, handling: 'include', factorCode: 'EXIO-OBS', moveTo: 2, reason: 'Udbudsprojekt', approvedOn: '', own: true, editedOn: '2026-12-01' },
+      disabledRules: [
+        { id: 'd-a', ruleId: 'R23', reason: 'Gælder ikke os', editedOn: '2026-11-13' },
+      ],
+      ownRules: [
+        { id: 'E1', priority: 5, searchWord: 'periodisering', appliesTo: null, handling: 'exclude', factorCode: null, factorId: null, moveTo: null, reason: 'Periodisering', approvedOn: '', own: true, editedOn: '2026-12-01' },
+        { id: 'E2', priority: 12, searchWord: 'Dorte Mandrup', appliesTo: 1, handling: 'include', factorCode: null, factorId: 'f-exio-obs-dk', moveTo: 2, reason: 'Udbudsprojekt', approvedOn: '', own: true, editedOn: '2026-12-01' },
       ],
       manual: { 'p-b': { postingId: 'p-b', type: 'exclude', factorId: null, category: null, reason: 'Intern' } },
     },
@@ -241,7 +241,7 @@ function richAccount2(): AccountData {
     scope2Lines: re(a.scope2Lines).map((l) => ({ ...l, locationId: 'loc-1-2' })),
     cat1Lines: re(a.cat1Lines), cat4Lines: re(a.cat4Lines), cat4SpendLines: re(a.cat4SpendLines), cat5Lines: re(a.cat5Lines), cat6Lines: re(a.cat6Lines),
     surveys: re(a.surveys), investments: re(a.investments),
-    ledger: { imports: re(a.ledger.imports), postings: re(a.ledger.postings).map((p) => ({ ...p, importId: 'imp-a-2' })), rules: re(a.ledger.rules), ruleEdits: re(a.ledger.ruleEdits), ownRules: re(a.ledger.ownRules), manual: {} },
+    ledger: { imports: re(a.ledger.imports), postings: re(a.ledger.postings).map((p) => ({ ...p, importId: 'imp-a-2' })), rules: re(a.ledger.rules), disabledRules: re(a.ledger.disabledRules), ownRules: re(a.ledger.ownRules), manual: {} },
   }
 }
 
