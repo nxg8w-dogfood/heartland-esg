@@ -8,6 +8,7 @@ import type { AccountData } from '../storage/account'
 import { Tile } from '../ui'
 import { DrillChart } from './DrillChart'
 import { nodeHref } from './nodeHref'
+import { implausibleTotals } from '../calc/plausibility'
 
 type Props = { account: AccountData; factors: readonly Factor[]; period: Period }
 
@@ -40,6 +41,8 @@ export function CompanyOverviewPage({ account, factors, period: selectedPeriod }
   ]
   const categories = findNode(o.tree, 's3')!.children
   const issues = totals.issues
+  // Figures the arithmetic accepts but a reader would not: usually a thousandfold unit error.
+  const odd = useMemo(() => implausibleTotals(totals, totals.cat15.rows), [totals])
 
   return (
     <>
@@ -150,6 +153,40 @@ export function CompanyOverviewPage({ account, factors, period: selectedPeriod }
           </table>
         </div>
       </section>
+
+      {odd.length > 0 && (
+        <section aria-labelledby="overview-odd">
+          <h2 id="overview-odd">Tjek tallene</h2>
+          <p className="warning">
+            {odd.length === 1 ? 'Ét tal ser forkert ud' : `${odd.length} tal ser forkerte ud`}. Regnestykket
+            er rigtigt, så det er som regel en enhed i de data, der er læst ind — typisk en faktor
+            tusind. Tallene tæller med i regnskabet, indtil nogen retter dem.
+          </p>
+          <div className="table-wrap">
+            <table>
+              <caption className="visually-hidden">Tal, der bør ses efter</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Hvor</th>
+                  <th scope="col">Tal</th>
+                  <th scope="col">Hvad det ville betyde</th>
+                  <th scope="col">Tjek</th>
+                </tr>
+              </thead>
+              <tbody>
+                {odd.map((w) => (
+                  <tr key={`${w.where} ${w.value}`}>
+                    <th scope="row">{w.where}</th>
+                    <td className="num">{w.value}</td>
+                    <td>{w.means}</td>
+                    <td>{w.check}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <section aria-labelledby="overview-completeness">
         <h2 id="overview-completeness">Fuldstændighed</h2>
