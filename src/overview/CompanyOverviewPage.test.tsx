@@ -21,6 +21,34 @@ describe('CompanyOverviewPage', () => {
     expect(pageFromHash('#/ukendt')).toBe('oversigt')
   })
 
+  it('says nothing about ordinary figures', () => {
+    const html = renderToStaticMarkup(<CompanyOverviewPage account={withWaste()} factors={factors} period={year2025} />)
+    expect(html).not.toContain('Tjek tallene')
+  })
+
+  it('flags a figure the arithmetic accepts but a reader would not', () => {
+    // An investee with 350 bn DKK of revenue: the shape of a t.kr. export read as kroner, which
+    // is what Heartland A/S looks like. Nothing on the page questioned 450.910.474 tCO2e before.
+    const base = emptyAccount()
+    const account = {
+      ...base,
+      relevance: { ...base.relevance, 15: { relevant: true, reason: 'Investeringer' } },
+      investments: [{
+        id: 'i1', date: '2025-12-31', company: 'Donau Agro ApS', ownershipPct: 48.93,
+        accountingMethod: 'Ass.' as const, climateMethod: '', dataSource: '', basis: 'Revenue' as const,
+        totalKgCO2e: null, revenueDKK: 350e9, revenueLocal: null, localCurrency: 'DKK',
+        rateLocalToDKK: null, investmentDKK: null, factorKgPerEUR: 0.127, factorSource: '', country: 'Danmark',
+      }],
+    }
+    const html = renderToStaticMarkup(<CompanyOverviewPage account={account} factors={factors} period={year2025} />)
+    expect(html).toContain('Tjek tallene')
+    expect(html).toContain('Donau Agro ApS')
+    expect(html).toContain('Omsætning 350,0 mia. kr.')
+    // The warning has to say what the number would mean, or it is only nagging.
+    expect(html).toContain('Større end næsten alle nordiske selskaber')
+    expect(html).toContain('tæller med i regnskabet, indtil nogen retter dem')
+  })
+
   it('shows the three scopes and all 15 categories, with links to their pages', () => {
     const html = renderToStaticMarkup(<CompanyOverviewPage account={emptyAccount()} factors={factors} period={year2025} />)
     expect(html).toContain('<h1>Oversigt</h1>')
