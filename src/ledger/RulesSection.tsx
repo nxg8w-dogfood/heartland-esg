@@ -13,6 +13,7 @@ import {
   type ClassifiedPosting, type Condition, type ConditionField, type ConditionOperator, type EffectivePostingRule, type Posting, type PostingRuleEdit, type Rule,
 } from '../calc/ledger'
 import { emptyRuleFilter, filterAccountRules, filterExceptions, filterPostingRules, isRuleFiltered, type RuleFilter } from '../calc/ruleFilter'
+import { shadowedExceptions } from '../calc/shadowedExceptions'
 import type { LedgerState } from './state'
 import { formatDate, formatNumber } from '../format'
 import { newId } from '../newId'
@@ -126,6 +127,9 @@ export function ExceptionsSection({ ledger, setLedger, classified, factors }: Ex
   const hits = (ruleId: string) => classified.filter((c) => c.hit.kind === 'exception' && c.hit.rule.id === ruleId).length
   const factorName = (id: string | null) => (id ? (factors.find((f) => f.id === id)?.name ?? id) : '')
   const shown = filterExceptions(rules, filter, factorName)
+  /** Exceptions an earlier one always beats, so they decide nothing however right they look. */
+  const shadowed = useMemo(() => shadowedExceptions(rules, ledger.postings), [rules, ledger.postings])
+  const ruleNumber = (id: string) => rules.findIndex((x) => x.id === id) + 1
   const { confirm, dialog } = useConfirm()
 
   return (
@@ -134,7 +138,9 @@ export function ExceptionsSection({ ledger, setLedger, classified, factors }: Ex
       <h2 id="exceptions-heading">Undtagelser</h2>
       <p className="muted">
         Dine egne regler for denne virksomhed. Den første, der passer, vinder, og de går forud for
-        ESG-ansvarliges regler; kun en manuel handling på en postering går forud for dem.
+        ESG-ansvarliges regler; kun en manuel handling på en postering går forud for dem. Flyt dem
+        med <strong>Op</strong> og <strong>Ned</strong>: en bred undtagelse øverst tager de
+        posteringer, en mere præcis længere nede var tiltænkt.
         Betingelserne skelner ikke mellem store og små bogstaver. Undtagelser kan også oprettes fra
         en postering og på kategorisiderne under Scope 3.
       </p>
@@ -190,11 +196,22 @@ export function ExceptionsSection({ ledger, setLedger, classified, factors }: Ex
                       <td>{r.type === 'tag' ? category(r.category) : '—'}</td>
                       <td>{r.type === 'tag' ? (factorName(r.factorId) || <span className="pending">Vælg faktor</span>) : '—'}</td>
                       <td>{r.reason}</td>
-                      <td className="num">{hits(r.id)}</td>
+                      <td className="num">
+                        {hits(r.id)}
+                        {shadowed.has(r.id) && (
+                          <span className="sub warning-text">
+                            Skygget af nr. {ruleNumber(shadowed.get(r.id)!)}, som rammer de samme posteringer først
+                          </span>
+                        )}
+                      </td>
                       <td>
-                        <button type="button" className="link" data-rule-edit={r.id} aria-expanded={open === r.id} onClick={() => toggle(r.id)}>
-                          {open === r.id ? 'Luk' : 'Rediger'}<span className="visually-hidden"> {r.name}</span>
-                        </button>
+                        <div className="row-actions">
+                          <button type="button" className="link" disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={`Flyt ${r.name} op`}>Op</button>
+                          <button type="button" className="link" disabled={i === rules.length - 1} onClick={() => move(i, i + 1)} aria-label={`Flyt ${r.name} ned`}>Ned</button>
+                          <button type="button" className="link" data-rule-edit={r.id} aria-expanded={open === r.id} onClick={() => toggle(r.id)}>
+                            {open === r.id ? 'Luk' : 'Rediger'}<span className="visually-hidden"> {r.name}</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>,
                     open === r.id && (
@@ -209,8 +226,6 @@ export function ExceptionsSection({ ledger, setLedger, classified, factors }: Ex
                             onCancel={close}
                             extra={
                               <>
-                                <button type="button" className="link" disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={`Flyt ${r.name} op`}>Op</button>
-                                <button type="button" className="link" disabled={i === rules.length - 1} onClick={() => move(i, i + 1)} aria-label={`Flyt ${r.name} ned`}>Ned</button>
                                 <button
                                   type="button"
                                   className="link"
