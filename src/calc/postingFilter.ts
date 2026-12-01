@@ -1,12 +1,23 @@
 // Filters for the Posteringer table on the Kontoplan page. All filters combine (AND); an empty
 // value doesn't filter.
 
+import { awaitsFactor } from './awaitsFactor'
 import { hitLabel, type ClassifiedPosting, type PostingStatus, type RuleHit } from './ledger'
+
+/** The Status dropdown: a posting's status, or the included ones that cannot be calculated yet. */
+export type PostingStatusFilter = PostingStatus | 'awaiting'
+
+export const postingStatusFilterLabels: Record<PostingStatusFilter, string> = {
+  included: 'Medtaget',
+  excluded: 'Udeladt',
+  untagged: 'Utagget',
+  awaiting: 'Afventer faktor',
+}
 
 export type PostingFilter = {
   /** Words that must all appear in the account, account name, supplier or text (any case) */
   search: string
-  status: PostingStatus | ''
+  status: PostingStatusFilter | ''
   account: string
   /** A Scope 3 category number, 'none' for postings without one, or '' */
   category: string
@@ -31,11 +42,12 @@ export function hitKey(hit: RuleHit): string {
   }
 }
 
-export function filterPostings(classified: readonly ClassifiedPosting[], f: PostingFilter): ClassifiedPosting[] {
+/** `values` is the factor table's values (see factorValues), needed by the "Afventer faktor" status. */
+export function filterPostings(classified: readonly ClassifiedPosting[], f: PostingFilter, values: ReadonlyMap<string, number | null>): ClassifiedPosting[] {
   const words = f.search.toLowerCase().split(/\s+/).filter(Boolean)
   return classified.filter((c) => {
     const p = c.posting
-    if (f.status && c.status !== f.status) return false
+    if (f.status === 'awaiting' ? !awaitsFactor(c, values) : f.status && c.status !== f.status) return false
     if (f.account && p.account !== f.account) return false
     if (f.category && (f.category === 'none' ? c.category !== null : String(c.category) !== f.category)) return false
     if (f.rule && hitKey(c.hit) !== f.rule) return false

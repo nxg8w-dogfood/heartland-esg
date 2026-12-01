@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ClassifiedPosting, Posting, RuleHit } from './ledger'
 import { emptyPostingFilter, filterOptions, filterPostings, hitKey, isFiltered, type PostingFilter } from './postingFilter'
+import { factorValues } from './awaitsFactor'
 import type { AccountRule, PostingRule } from './spendRules'
 
 const accountRule: AccountRule = { account: '240003', name: 'Transport', include: true, category: 6, factorCode: 'EXIO-LAND', basis: 'Datamanual', reason: '' }
@@ -20,7 +21,9 @@ const train = row({ date: '2026-03-02', account: '240003', accountName: 'Transpo
 const taxi = row({ date: '2026-03-31', account: '240003', accountName: 'Transport', supplier: 'Taxa 4x35', text: 'Kørsel' }, { status: 'included', hit: { kind: 'account', rule: accountRule }, category: 6 })
 const manual = row({ date: '', account: '210013', accountName: 'Konsulent', supplier: 'Deloitte', text: 'Rådgivning' }, { status: 'included', hit: { kind: 'manual' }, category: 1 })
 const all = [fx, train, taxi, manual]
-const ids = (f: Partial<PostingFilter>) => filterPostings(all, { ...emptyPostingFilter, ...f }).map((c) => c.posting.id)
+/** The rail factor has a value; nothing else the rows point at does. */
+const values = factorValues([{ id: 'f-exio-rail', value: 0.3954 }])
+const ids = (f: Partial<PostingFilter>) => filterPostings(all, { ...emptyPostingFilter, ...f }, values).map((c) => c.posting.id)
 
 describe('filterPostings', () => {
   it('shows everything without a filter', () => {
@@ -36,6 +39,14 @@ describe('filterPostings', () => {
     expect(ids({ search: '210013' })).toEqual([manual.posting.id])
     expect(ids({ search: 'transport kørsel' })).toEqual([taxi.posting.id])
     expect(ids({ search: 'transport fly' })).toEqual([])
+  })
+
+  it('finds the included postings that cannot be calculated yet', () => {
+    // Medtaget, but contributing nothing: the taxi and the consultant have no factor, the train
+    // has one with a value. Before this the only way to spot them was the Scope 3 pages.
+    expect(ids({ status: 'awaiting' })).toEqual([taxi.posting.id, manual.posting.id])
+    expect(ids({ status: 'awaiting', account: '240003' })).toEqual([taxi.posting.id])
+    expect(ids({ status: 'awaiting', search: 'dsb' })).toEqual([])
   })
 
   it('filters by status, account, category, rule and currency', () => {
