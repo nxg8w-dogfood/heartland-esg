@@ -1,4 +1,6 @@
-import { Fragment, useId, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
+import { Fragment, useId, useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
+import { emptySpendFilter, filterSpendRows, spendFilterOptions, type SpendFilter } from '../calc/spendFilter'
+import { SpendFilterFields } from './SpendFilterFields'
 import type { Factor } from '../data/factors'
 import { currencyRates } from '../data/currencies'
 import { parseNumber } from '../calc/parseNumber'
@@ -24,6 +26,10 @@ export function PurchasesSection({ cat1, lines, setLines, factors, defaultDate }
   const docs = useRowDocuments('line', 'linjen', 'fakturaen')
   const lineName = (r: Category1['lines'][number]) => `${r.group.label}, ${formatDate(r.line.date)}`
   const blankGroups = category1Groups.filter((g) => !g.excluded && factors.find((f) => f.id === g.factorId)?.value == null)
+  const [filter, setFilter] = useState<SpendFilter>(emptySpendFilter)
+  const options = useMemo(() => spendFilterOptions(cat1.lines), [cat1.lines])
+  /** The filter narrows what is listed; the total below the table stays the category's own. */
+  const shown = useMemo(() => filterSpendRows(cat1.lines, filter), [cat1.lines, filter])
 
   return (
     <section aria-labelledby={`${id}-heading`}>
@@ -35,6 +41,10 @@ export function PurchasesSection({ cat1, lines, setLines, factors, defaultDate }
           fuld EXIOBASE-upload): {blankGroups.map((g) => g.label).join(', ')}. Linjer af de typer tæller
           ikke med, før en verificeret faktor er indtastet under Faktorer eller som egen faktor på linjen.
         </p>
+      )}
+
+      {cat1.lines.length > 0 && (
+        <SpendFilterFields filter={filter} setFilter={setFilter} options={options} groupLabel="Indkøbstype" shown={shown.length} total={cat1.lines.length} />
       )}
 
       {cat1.lines.length > 0 && (
@@ -54,7 +64,7 @@ export function PurchasesSection({ cat1, lines, setLines, factors, defaultDate }
               </tr>
             </thead>
             <tbody>
-              {cat1.lines.map((r) => (
+              {shown.map((r) => (
                 <Fragment key={r.line.id}>
                 <tr>
                   <td>
