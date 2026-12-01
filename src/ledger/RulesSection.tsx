@@ -9,8 +9,8 @@ import { spendFactorRegister } from '../data/spendFactorRegister'
 import { handlingLabels, type PostingHandling } from '../calc/spendRules'
 import { scope3Categories } from '../calc/scope3'
 import {
-  builtinRuleBook, ruleMatches, withRuleEdits,
-  type ClassifiedPosting, type Condition, type ConditionField, type ConditionOperator, type EffectivePostingRule, type Posting, type PostingRuleEdit, type Rule,
+  builtinRuleBook, ruleMatches, withOwnRules, withRuleEdits,
+  type ClassifiedPosting, type Condition, type ConditionField, type ConditionOperator, type EffectivePostingRule, type OwnPostingRule, type Posting, type PostingRuleEdit, type Rule,
 } from '../calc/ledger'
 import { emptyRuleFilter, filterAccountRules, filterExceptions, filterPostingRules, isRuleFiltered, type RuleFilter } from '../calc/ruleFilter'
 import { shadowedExceptions } from '../calc/shadowedExceptions'
@@ -361,36 +361,56 @@ export function StandardRulesSection({ ledger, setLedger, classified, factors }:
         posteringsregler, og til sidst kontoreglen. En manuel handling på en postering går forud for
         alle regler. En regel medtager eller udelader.
       </p>
-      <PostingRulesTable edits={ledger.ruleEdits} setLedger={setLedger} classified={classified} factors={factors} />
+      <PostingRulesTable ledger={ledger} setLedger={setLedger} classified={classified} factors={factors} />
       <AccountRulesTable />
       <FactorRegisterTable />
     </>
   )
 }
 
-/** The ESG owner's posting rules, with this company's changes; each can be changed or restored. */
-function PostingRulesTable({ edits, setLedger, classified, factors }: {
-  edits: PostingRuleEdit[]; setLedger: Dispatch<SetStateAction<LedgerState>>; classified: ClassifiedPosting[]; factors: readonly Factor[]
+/** The posting rules: the seeded ones with their changes, and the ones written here (ADR 0045). */
+function PostingRulesTable({ ledger, setLedger, classified, factors }: {
+  ledger: LedgerState; setLedger: Dispatch<SetStateAction<LedgerState>>; classified: ClassifiedPosting[]; factors: readonly Factor[]
 }) {
-  const { open, close, toggle } = useOpenRow()
+  const edits = ledger.ruleEdits
+  const { open, setOpen, close, toggle } = useOpenRow()
   const [filter, setFilter] = useState<RuleFilter>(emptyRuleFilter)
-  const rules = withRuleEdits(builtinRuleBook, edits).postingRules
+  const [draft, setDraft] = useState<OwnPostingRule | null>(null)
+  const { confirm, dialog } = useConfirm()
+  const rules = withRuleEdits(withOwnRules(builtinRuleBook, ledger.ownRules), edits).postingRules
+  const setOwn = (f: (rs: OwnPostingRule[]) => OwnPostingRule[]) => setLedger((l) => ({ ...l, ownRules: f(l.ownRules) }))
   const hits = (id: string) => classified.filter((c) => c.hit.kind === 'posting' && c.hit.rule.id === id).length
   const factorName = (id: string | null) => (id ? (factors.find((f) => f.id === id)?.name ?? id) : '')
   const ruleFactor = (r: EffectivePostingRule) => (r.edit ? (factorName(r.edit.factorId) || 'Kontoens') : (r.factorCode ?? ''))
   const shown = filterPostingRules(rules, filter, ruleFactor)
   const setEdits = (f: (es: PostingRuleEdit[]) => PostingRuleEdit[]) => setLedger((l) => ({ ...l, ruleEdits: f(l.ruleEdits) }))
   const changed = edits.length
+  const mine = ledger.ownRules.length
 
   return (
     <section aria-labelledby="posting-rules-heading">
-      <h2 id="posting-rules-heading">Posteringsregler ({rules.length}{changed ? `, ${changed} ændret` : ''})</h2>
+      {dialog}
+      <h2 id="posting-rules-heading">
+        Posteringsregler ({rules.length}{changed ? `, ${changed} ændret` : ''}{mine ? `, ${mine} egne` : ''})
+      </h2>
       <p className="muted">
-        ESG-ansvarliges godkendte regler. Søgeordet matcher præcis som skrevet, med store og små
-        bogstaver og mellemrum, i posteringstekst og leverandør, og reglerne gælder kun posteringer
-        på konti, der medtages. Du kan ændre en regels handling, faktor og kategori for denne
-        virksomhed; den godkendte regel kan altid gendannes.
+        Søgeordet matcher præcis som skrevet, med store og små bogstaver og mellemrum, i
+        posteringstekst og leverandør, og reglerne gælder kun posteringer på konti, der medtages.
+        De godkendte regler kan du ændre handling, faktor og kategori på, og altid gendanne. Dine
+        egne regler kan du ændre fuldt ud og slette; de ligger i prioritetsrækkefølgen sammen med
+        de godkendte.
       </p>
+      <p>
+        <button type="button" disabled={draft !== null} onClick={() => { close(); setDraft(blankOwnRule(rules)) }}>Ny posteringsregel</button>
+      </p>
+      {draft && (
+        <OwnRuleEditor
+          rule={draft}
+          title="Ny posteringsregel"
+          onSave={(r) => { setOwn((rs) => [...rs, r]); setDraft(null) }}
+          onCancel={() => setDraft(null)}
+        />
+      )}
       <RuleFilterBar
         label="Filtrer posteringsregler" filter={filter} setFilter={setFilter} shown={shown.length} total={rules.length} noun={['posteringsregel', 'posteringsregler']}
         state={{ label: 'Ændret', options: [{ value: 'changed', label: 'Ændret for virksomheden' }, { value: 'approved', label: 'Som godkendt' }] }}
@@ -414,7 +434,7 @@ function PostingRulesTable({ edits, setLedger, classified, factors }: {
           <tbody>
             {shown.map((r) => [
               <tr key={r.id}>
-                <th scope="row">{r.id}<span className="sub">Prioritet {r.priority}</span></th>
+                <th scope="row">{r.id}<span className="sub">Prioritet {r.priority}{r.own ? ' · egen regel' : ''}</span></th>
                 <td><code>{`«${r.searchWord}»`}</code></td>
                 <td>{category(r.appliesTo) || 'Alle'}</td>
                 <td>{handlingLabels[r.handling]}</td>
@@ -425,7 +445,9 @@ function PostingRulesTable({ edits, setLedger, classified, factors }: {
                   <span className="sub">
                     {r.edit
                       ? <>Ændret {r.edit.editedOn ? formatDate(r.edit.editedOn) : ''} · godkendt: {handlingLabels[postingRuleById(r.id)?.handling ?? r.handling]}</>
-                      : <>Godkendt {r.approvedOn ? formatDate(r.approvedOn) : '—'}</>}
+                      : r.own
+                        ? <>Egen regel, skrevet her</>
+                        : <>Godkendt {r.approvedOn ? formatDate(r.approvedOn) : '—'}</>}
                   </span>
                 </td>
                 <td className="num">{hits(r.id)}</td>
@@ -438,13 +460,27 @@ function PostingRulesTable({ edits, setLedger, classified, factors }: {
               open === r.id && (
                 <tr key={`${r.id}-edit`} className="rule-edit-row">
                   <td colSpan={9}>
-                    <PostingRuleEditor
-                      rule={r}
-                      factors={factors}
-                      onSave={(edit) => { setEdits((es) => [...es.filter((e) => e.ruleId !== r.id), edit]); close() }}
-                      onRestore={() => { setEdits((es) => es.filter((e) => e.ruleId !== r.id)); close() }}
-                      onCancel={close}
-                    />
+                    {r.own ? (
+                      <OwnRuleEditor
+                        rule={ledger.ownRules.find((x) => x.id === r.id) ?? (r as OwnPostingRule)}
+                        title={`Ret ${r.id}`}
+                        onSave={(saved) => { setOwn((rs) => rs.map((x) => (x.id === r.id ? saved : x))); close() }}
+                        onDelete={async () => {
+                          if (!(await confirm(`Slet posteringsreglen ${r.id} «${r.searchWord}»?`))) return
+                          setOwn((rs) => rs.filter((x) => x.id !== r.id))
+                          setOpen(null)
+                        }}
+                        onCancel={close}
+                      />
+                    ) : (
+                      <PostingRuleEditor
+                        rule={r}
+                        factors={factors}
+                        onSave={(edit) => { setEdits((es) => [...es.filter((e) => e.ruleId !== r.id), edit]); close() }}
+                        onRestore={() => { setEdits((es) => es.filter((e) => e.ruleId !== r.id)); close() }}
+                        onCancel={close}
+                      />
+                    )}
                   </td>
                 </tr>
               ),
@@ -457,6 +493,99 @@ function PostingRulesTable({ edits, setLedger, classified, factors }: {
 }
 
 const postingRuleById = (id: string) => builtinRuleBook.postingRules.find((r) => r.id === id)
+
+/** The next free E-number, so an own rule never collides with a seeded R-rule. */
+function blankOwnRule(rules: readonly EffectivePostingRule[]): OwnPostingRule {
+  const taken = rules.map((r) => Number(/^E(\d+)$/.exec(r.id)?.[1] ?? 0))
+  const last = rules.reduce((p, r) => Math.max(p, r.priority), 0)
+  return {
+    id: `E${Math.max(0, ...taken) + 1}`,
+    // After every seeded rule by default: an own rule should not silently pre-empt an approved one.
+    priority: last + 1,
+    searchWord: '', appliesTo: null, handling: 'exclude', factorCode: null, moveTo: null,
+    reason: '', approvedOn: '', own: true, editedOn: today(),
+  }
+}
+
+/**
+ * A posting rule written here, edited in full: search word, priority and scope included, which a
+ * change to a seeded rule cannot touch. The factor is a FaktorID from the register, as for the
+ * seeded rules, since a posting rule applies to amounts.
+ */
+function OwnRuleEditor({ rule, title, onSave, onDelete, onCancel }: {
+  rule: OwnPostingRule; title: string
+  onSave: (rule: OwnPostingRule) => void; onDelete?: () => void; onCancel: () => void
+}) {
+  const id = useId()
+  const [r, setR] = useState<OwnPostingRule>(rule)
+  const set = (patch: Partial<OwnPostingRule>) => setR((x) => ({ ...x, ...patch }))
+
+  return (
+    <form
+      className="card"
+      aria-labelledby={`${id}-title`}
+      onKeyDown={(e) => { if (e.key === 'Escape') onCancel() }}
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSave({ ...r, searchWord: r.searchWord, reason: r.reason.trim(), editedOn: today() })
+      }}
+    >
+      <p id={`${id}-title`} className="strong">{title}</p>
+      <div className="location-settings">
+        <div className="field wide">
+          <label htmlFor={`${id}-word`}>Søgeord</label>
+          <input id={`${id}-word`} value={r.searchWord} autoFocus required onChange={(e) => set({ searchWord: e.target.value })} aria-describedby={`${id}-word-hint`} />
+          <span id={`${id}-word-hint`} className="muted">Matcher præcis som skrevet i posteringstekst og leverandør — store og små bogstaver og mellemrum tæller med.</span>
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-priority`}>Prioritet</label>
+          <input id={`${id}-priority`} type="number" min={0} value={r.priority} onChange={(e) => set({ priority: Number(e.target.value) })} aria-describedby={`${id}-priority-hint`} />
+          <span id={`${id}-priority-hint`} className="muted">Lavest først.</span>
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-applies`}>Gælder for</label>
+          <select id={`${id}-applies`} value={r.appliesTo ?? ''} onChange={(e) => set({ appliesTo: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">Alle kategorier</option>
+            {scope3Categories.map((c) => <option key={c.nr} value={c.nr}>{c.nr}. {c.name}</option>)}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-handling`}>Handling</label>
+          <select id={`${id}-handling`} value={r.handling} onChange={(e) => set({ handling: e.target.value as PostingHandling })}>
+            {(Object.keys(handlingLabels) as PostingHandling[]).map((h) => <option key={h} value={h}>{handlingLabels[h]}</option>)}
+          </select>
+        </div>
+        {r.handling !== 'exclude' && (
+          <>
+            <div className="field">
+              <label htmlFor={`${id}-factor`}>Faktor</label>
+              <select id={`${id}-factor`} value={r.factorCode ?? ''} onChange={(e) => set({ factorCode: e.target.value || null })}>
+                <option value="">Kontoens faktor</option>
+                {spendFactorRegister.map((f) => <option key={f.code} value={f.code}>{f.code} — {f.sector}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor={`${id}-move`}>Flyt til kategori</label>
+              <select id={`${id}-move`} value={r.moveTo ?? ''} onChange={(e) => set({ moveTo: e.target.value ? Number(e.target.value) : null })}>
+                <option value="">Kontoens kategori</option>
+                {scope3Categories.map((c) => <option key={c.nr} value={c.nr}>{c.nr}. {c.name}</option>)}
+              </select>
+            </div>
+          </>
+        )}
+        <div className="field wide">
+          <label htmlFor={`${id}-reason`}>Begrundelse</label>
+          <input id={`${id}-reason`} value={r.reason} onChange={(e) => set({ reason: e.target.value })} />
+        </div>
+      </div>
+      <div className="dialog-actions">
+        <button type="submit" disabled={r.searchWord.trim() === ''}>Gem</button>{' '}
+        <button type="button" className="secondary" onClick={onCancel}>Annullér</button>
+        {onDelete && <>{' '}<button type="button" className="link" onClick={onDelete}>Slet reglen</button></>}
+      </div>
+    </form>
+  )
+}
 
 function PostingRuleEditor({ rule, factors, onSave, onRestore, onCancel }: {
   rule: EffectivePostingRule; factors: readonly Factor[]

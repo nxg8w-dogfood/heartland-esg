@@ -244,7 +244,28 @@ export type PostingRuleEdit = {
 }
 
 /** A posting rule as it applies to a company: the approved rule, with the company's change if any. */
-export type EffectivePostingRule = PostingRule & { edit?: PostingRuleEdit }
+/**
+ * A posting rule the ESG owner wrote in the app, rather than one seeded in code (ADR 0045). It has
+ * the same shape and is matched the same way; `own` is how the screen tells them apart, since only
+ * an own rule can have its search word, priority and scope changed, or be deleted.
+ */
+export type OwnPostingRule = PostingRule & { own: true; editedOn: string }
+
+export type EffectivePostingRule = PostingRule & { edit?: PostingRuleEdit; own?: true }
+
+/** Lowest priority first, as firstPostingRule reads the list in order; ties keep their order. */
+const byPriority = (a: PostingRule, b: PostingRule) => a.priority - b.priority
+
+/**
+ * The seeded rules and the ESG owner's own, in one list by priority. An own rule whose id matches
+ * a seeded one replaces it, so a seeded rule can be rewritten outright and not merely adjusted.
+ */
+export function withOwnRules(book: RuleBook, own: readonly OwnPostingRule[]): RuleBook {
+  if (own.length === 0) return book
+  const mine = new Map(own.map((r) => [r.id, r]))
+  const seeded = book.postingRules.filter((r) => !mine.has(r.id))
+  return { ...book, postingRules: [...seeded, ...own].sort(byPriority) }
+}
 
 export type ManualAction = {
   postingId: string
@@ -389,11 +410,15 @@ export function classify(posting: Posting, rules: readonly Rule[], manual: Reado
 }
 
 export function classifyLedger(
-  ledger: { postings: readonly Posting[]; rules: readonly Rule[]; manual: Record<string, ManualAction>; ruleEdits?: readonly PostingRuleEdit[] },
+  ledger: {
+    postings: readonly Posting[]; rules: readonly Rule[]; manual: Record<string, ManualAction>
+    ruleEdits?: readonly PostingRuleEdit[]; ownRules?: readonly OwnPostingRule[]
+  },
   book: RuleBook = builtinRuleBook,
 ): ClassifiedPosting[] {
   const manual = new Map(Object.entries(ledger.manual))
-  const effective = withRuleEdits(book, ledger.ruleEdits ?? [])
+  // Own rules join the list first, so a change to one of them is applied like any other.
+  const effective = withRuleEdits(withOwnRules(book, ledger.ownRules ?? []), ledger.ruleEdits ?? [])
   return ledger.postings.map((p) => classify(p, ledger.rules, manual, effective))
 }
 
