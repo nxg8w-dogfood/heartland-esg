@@ -7,7 +7,7 @@ import type { Factor } from '../data/factors'
 import type { Rule } from '../calc/ledger'
 import {
   classifyLedger, guessMapping, hitLabel, isCurrencyCode, postingStatusLabels, ledgerFieldLabels, ledgerSummary, parseCsv, rowsToPostings, tableToRows,
-  type ClassifiedPosting, type ColumnMapping, type PostingStatus,
+  type ClassifiedPosting, type ColumnMapping,
   type LedgerField, type ManualAction, type Posting, type TableRow,
 } from '../calc/ledger'
 import type { LedgerState } from './state'
@@ -18,7 +18,8 @@ import { Tile } from '../ui'
 import { useConfirm } from '../confirm'
 import { ExceptionsSection, RuleEditor, StandardRulesSection } from './RulesSection'
 import { ledgerHref, ledgerSubpages, type LedgerSubpageId } from './subpages'
-import { emptyPostingFilter, filterOptions, filterPostings, isFiltered, type FilterOption, type PostingFilter } from '../calc/postingFilter'
+import { emptyPostingFilter, filterOptions, filterPostings, isFiltered, postingStatusFilterLabels, type FilterOption, type PostingFilter, type PostingStatusFilter } from '../calc/postingFilter'
+import { awaitingCount, awaitsFactor, factorValues } from '../calc/awaitsFactor'
 
 const exampleCsv = `Bilagsdato;Kontonr.;Kontotekst;Kreditor;Posteringstekst;Beløb;Valuta
 15.01.2025;6100;Revision;Deloitte;Revision 2024;185.000,00;DKK
@@ -35,6 +36,9 @@ type Props = { ledger: LedgerState; setLedger: Dispatch<SetStateAction<LedgerSta
 export function LedgerPage({ ledger, setLedger, factors, subpage = 'posteringer' }: Props) {
   const classified = useMemo(() => classifyLedger(ledger), [ledger])
   const summary = ledgerSummary(classified)
+  const factorValueById = useMemo(() => factorValues(factors), [factors])
+  /** Counted as Medtaget but contributing nothing, because the factor is missing or has no value. */
+  const awaiting = useMemo(() => awaitingCount(classified, factorValueById), [classified, factorValueById])
   const { confirm, dialog } = useConfirm()
   // Postings per import, to spot an import whose save was cut short (e.g. by closing the app).
   const stored = useMemo(() => {
@@ -122,7 +126,7 @@ export function LedgerPage({ ledger, setLedger, factors, subpage = 'posteringer'
           {ledger.postings.length > 0 && (
             <dl className="tiles" aria-live="polite">
               <Tile label="Posteringer" value={summary.total} unit="" decimals={0} />
-              <Tile label="Medtaget" value={summary.included} unit="" decimals={0} accent />
+              <Tile label="Medtaget" value={summary.included} unit="" decimals={0} accent note={awaiting ? `${formatNumber(awaiting, 0)} afventer faktor` : undefined} />
               <Tile label="Udeladt" value={summary.excluded} unit="" decimals={0} />
               <Tile label="Utagget" value={summary.untagged} unit="" decimals={0} note={summary.manual ? `${summary.manual} håndteret manuelt` : undefined} />
             </dl>
@@ -350,7 +354,8 @@ function PostingsSection({ classified, postings, setLedger, factors, onSaveRule 
   }, [picking])
   const [filter, setFilter] = useState<PostingFilter>(emptyPostingFilter)
   const options = useMemo(() => filterOptions(classified), [classified])
-  const shown = useMemo(() => filterPostings(classified, filter), [classified, filter])
+  const values = useMemo(() => factorValues(factors), [factors])
+  const shown = useMemo(() => filterPostings(classified, filter, values), [classified, filter, values])
   const set = (patch: Partial<PostingFilter>) => setFilter((f) => ({ ...f, ...patch }))
   const choice = (o: FilterOption) => <option key={o.value} value={o.value}>{o.label} ({o.count})</option>
   const setManual = (postingId: string, action: ManualAction | null) =>
@@ -380,7 +385,7 @@ function PostingsSection({ classified, postings, setLedger, factors, onSaveRule 
           <label htmlFor={`${id}-status`}>Status</label>
           <select id={`${id}-status`} value={filter.status} onChange={(e) => set({ status: e.target.value as PostingFilter['status'] })}>
             <option value="">Alle</option>
-            {(Object.keys(postingStatusLabels) as PostingStatus[]).map((s) => <option key={s} value={s}>{postingStatusLabels[s]}</option>)}
+            {(Object.keys(postingStatusFilterLabels) as PostingStatusFilter[]).map((s) => <option key={s} value={s}>{postingStatusFilterLabels[s]}</option>)}
           </select>
         </div>
         <div className="field">
@@ -478,7 +483,11 @@ function PostingsSection({ classified, postings, setLedger, factors, onSaveRule 
                   </td>
                   <td className="num">{p.amount === null ? '—' : `${formatNumber(p.amount, 2)} ${p.currency}`}</td>
                   <td>
-                    <span className={c.status === 'untagged' ? 'pending' : undefined}>{postingStatusLabels[c.status]}</span>
+                    <span className={c.status === 'untagged' || awaitsFactor(c, values) ? 'pending' : undefined}>
+                      {postingStatusLabels[c.status]}
+                      {/* Medtaget alone would read as finished, though the posting contributes nothing yet. */}
+                      {awaitsFactor(c, values) && ' — afventer faktor'}
+                    </span>
                     <span className="sub">
                       {[
                         hitLabel(c.hit),
