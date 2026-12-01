@@ -204,6 +204,20 @@ export function parseAccount(input: unknown): LoadResult {
         (e.factorId === null || typeof e.factorId === 'string') &&
         (e.moveTo === null || (typeof e.moveTo === 'number' && Number.isInteger(e.moveTo) && e.moveTo >= 1 && e.moveTo <= 15)))
         .map((e) => [e.ruleId, { ...e, handling: toHandling(e.handling)!, reason: typeof e.reason === 'string' ? e.reason : '', editedOn: typeof e.editedOn === 'string' ? e.editedOn : '' }] as const)).values()],
+      // A rule written in the app, kept only when it can actually match something.
+      ownRules: list<LedgerState['ownRules'][number]>(ledgerIn.ownRules, (r) =>
+        typeof r.id === 'string' && r.id !== '' &&
+        typeof r.searchWord === 'string' && r.searchWord.trim() !== '' &&
+        toHandling(r.handling) !== null &&
+        (r.appliesTo === null || (typeof r.appliesTo === 'number' && Number.isInteger(r.appliesTo) && r.appliesTo >= 1 && r.appliesTo <= 15)) &&
+        (r.moveTo === null || (typeof r.moveTo === 'number' && Number.isInteger(r.moveTo) && r.moveTo >= 1 && r.moveTo <= 15)) &&
+        (r.factorCode === null || typeof r.factorCode === 'string'))
+        .map((r) => ({
+          ...r, own: true as const, handling: toHandling(r.handling)!,
+          priority: typeof r.priority === 'number' && Number.isFinite(r.priority) ? r.priority : 0,
+          reason: typeof r.reason === 'string' ? r.reason : '',
+          approvedOn: '', editedOn: typeof r.editedOn === 'string' ? r.editedOn : '',
+        })),
       manual: manual as LedgerState['manual'],
     },
   }

@@ -13,7 +13,7 @@ import type { ActivityLine } from '../../calc/activity'
 import type { Survey } from '../../calc/commuting'
 import type { FactorSourceChoice } from '../../calc/factorSources'
 import type { Investment } from '../../calc/investments'
-import type { ImportBatch, ManualAction, Posting, PostingRuleEdit, Rule } from '../../calc/ledger'
+import type { ImportBatch, ManualAction, OwnPostingRule, Posting, PostingRuleEdit, Rule } from '../../calc/ledger'
 import { toHandling } from '../../calc/spendRules'
 import type { Scope1Line } from '../../calc/scope1'
 import type { TestNorm, Vehicle, VehicleFuel } from '../../calc/vehicles'
@@ -118,6 +118,7 @@ export function toRows(group: GroupData): Rows {
     for (const p of a.ledger.postings) put(c('postering'), p.id, postingRow(p, a.ledger.manual[p.id]))
     a.ledger.rules.forEach((r, i) => put(c('regel'), r.id, ruleRow(id, r, i)))
     for (const e of a.ledger.ruleEdits) put(c('regel'), e.id, ruleEditRow(id, e))
+    for (const r of a.ledger.ownRules) put(c('regel'), r.id, ownRuleRow(id, r))
   }
   return rows
 }
@@ -228,6 +229,23 @@ function ruleEditRow(company: string, e: PostingRuleEdit): Row {
 }
 
 /**
+ * A posting rule written in the app (ADR 0045) shares the rule table too. It is told apart by
+ * having a Handling but no Standardregel: an exception has neither, a change to a seeded rule has
+ * both. What it matches on goes in the Betingelser column, which holds a rule's matching criteria
+ * as JSON — for an exception a list of conditions, for this the search word and the scope.
+ */
+function ownRuleRow(company: string, r: OwnPostingRule): Row {
+  return {
+    [COMPANY]: company, [c('navn')]: r.id, [c('raekkefoelge')]: r.priority,
+    [c('regeltype')]: toChoice(c('regel'), c('regeltype'), r.handling === 'exclude' ? 'exclude' : 'tag'), [c('aktiv')]: true,
+    [c('betingelser')]: JSON.stringify({ searchWord: r.searchWord, appliesTo: r.appliesTo }),
+    [c('faktorid')]: s(r.factorCode), [c('kategori')]: null, [c('begrundelse')]: s(r.reason),
+    [c('standardregel')]: null, [c('handling')]: toChoice(c('regel'), c('handling'), r.handling),
+    [c('flyttil')]: n(r.moveTo), [c('aendret')]: s(r.editedOn),
+  }
+}
+
+/**
  * Rows back into a group. Records are ordered deterministically (Dataverse returns them in no
  * particular order): companies by name, lines and surveys by date, rules by their order column.
  * The view (active company and period) is passed in, since it isn't stored.
@@ -297,11 +315,22 @@ export function fromRows(rows: Rows, view: { activeCompanyId?: string; activePer
             id: key, importId: str(r[c('importid')]), date: str(r[c('dato')]), account: str(r[c('konto')]), accountName: str(r[c('kontonavn')]),
             supplier: str(r[c('leverandoer')]), text: str(r[c('tekst')]), amount: num(r[c('beloeb')]), currency: str(r[c('valuta')]),
           })).sort((x, y) => x.date.localeCompare(y.date) || x.id.localeCompare(y.id)),
-          rules: of(c('regel'), id).filter(([, r]) => !optStr(r[c('standardregel')])).sort(([, x], [, y]) => (num(x[c('raekkefoelge')]) ?? 0) - (num(y[c('raekkefoelge')]) ?? 0)).map(([key, r]): Rule => ({
+          rules: of(c('regel'), id).filter(([, r]) => !optStr(r[c('standardregel')]) && !r[c('handling')]).sort(([, x], [, y]) => (num(x[c('raekkefoelge')]) ?? 0) - (num(y[c('raekkefoelge')]) ?? 0)).map(([key, r]): Rule => ({
             id: key, name: str(r[c('navn')]), type: fromChoice(c('regel'), c('regeltype'), r[c('regeltype')]) === 'exclude' ? 'exclude' : 'tag',
             active: r[c('aktiv')] === true, conditions: JSON.parse(str(r[c('betingelser')]) || '[]') as Rule['conditions'],
             factorId: optStr(r[c('faktorid')]) ?? null, category: num(r[c('kategori')]) ?? 1, reason: str(r[c('begrundelse')]),
           })),
+          ownRules: of(c('regel'), id).filter(([, r]) => !optStr(r[c('standardregel')]) && r[c('handling')]).map(([key, r]): OwnPostingRule => {
+            const m = JSON.parse(str(r[c('betingelser')]) || '{}') as { searchWord?: unknown; appliesTo?: unknown }
+            return {
+              id: key, priority: num(r[c('raekkefoelge')]) ?? 0,
+              searchWord: typeof m.searchWord === 'string' ? m.searchWord : '',
+              appliesTo: typeof m.appliesTo === 'number' ? m.appliesTo : null,
+              handling: toHandling(fromChoice(c('regel'), c('handling'), r[c('handling')])) ?? 'exclude',
+              factorCode: optStr(r[c('faktorid')]) ?? null, moveTo: num(r[c('flyttil')]),
+              reason: str(r[c('begrundelse')]), approvedOn: '', own: true, editedOn: str(r[c('aendret')]),
+            }
+          }).sort((x, y) => x.priority - y.priority || x.id.localeCompare(y.id)),
           ruleEdits: of(c('regel'), id).filter(([, r]) => optStr(r[c('standardregel')])).map(([key, r]): PostingRuleEdit => ({
             id: key, ruleId: str(r[c('standardregel')]),
             handling: toHandling(fromChoice(c('regel'), c('handling'), r[c('handling')])) ?? 'exclude',
