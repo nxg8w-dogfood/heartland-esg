@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { factors } from '../data/factors'
 import { accountRules, postingRules } from '../data/scope3Rules'
-import { classifyLedger, type PostingRuleEdit, type Rule } from '../calc/ledger'
+import { classifyLedger, type Rule } from '../calc/ledger'
 import { emptyLedger, type LedgerState } from './state'
 import { ExceptionsSection, RuleEditor, StandardRulesSection } from './RulesSection'
 
@@ -24,7 +24,6 @@ const exception: Rule = {
   id: 'u1', name: 'Kantine', type: 'exclude', active: true, conditions: [{ id: 'c', field: 'supplier', operator: 'contains', value: 'Kantinen' }],
   factorId: null, category: 1, reason: 'Intern',
 }
-const r33: PostingRuleEdit = { id: 'e1', ruleId: 'R33', handling: 'include', factorId: 'f-exio-obs-dk', moveTo: null, reason: 'Arkitektrådgivning', editedOn: '2026-11-13' }
 
 describe('Kontoplan → Undtagelser', () => {
   it('lists exceptions in a table, each with an edit button', () => {
@@ -65,23 +64,26 @@ describe('the exception editor', () => {
 })
 
 describe('Kontoplan → Regler', () => {
-  it('give every posting rule an edit button, and filters', () => {
+  it('offers to switch every approved rule off, never to edit it, and filters', () => {
     const html = standard(emptyLedger)
     expect(html).toContain(`Posteringsregler (${postingRules.length})</h2>`)
-    expect(html.match(/>Rediger<span class="visually-hidden"> R\d+</g)).toHaveLength(postingRules.length)
+    // An approved rule is immutable (ADR 0046): on or off, with no editor.
+    expect(html.match(/>Slå fra<span class="visually-hidden"> R\d+</g)).toHaveLength(postingRules.length)
+    expect(html.match(/>Rediger<span class="visually-hidden"> R\d+</g)).toBeNull()
     expect(html).toContain('aria-label="Filtrer posteringsregler"')
-    expect(html).toContain('<option value="changed">Ændret for virksomheden</option>')
+    expect(html).toContain('<option value="own">Egne regler</option>')
     expect(html).toContain('aria-label="Filtrer kontoregler"')
     expect(html).toContain(`Kontoregler (${accountRules.length})</h2>`)
   })
 
-  it('show a changed posting rule with its new handling and factor, and what was approved', () => {
-    const html = standard({ ...emptyLedger, ruleEdits: [r33] })
-    expect(html).toContain(`Posteringsregler (${postingRules.length}, 1 ændret)</h2>`)
+  it('shows an approved rule that is switched off, and leaves the others alone', () => {
+    const html = standard({ ...emptyLedger, disabledRules: [{ id: 'off-R33', ruleId: 'R33', reason: 'Gælder ikke os', editedOn: '2026-11-13' }] })
+    expect(html).toContain(`Posteringsregler (${postingRules.length}, 1 slået fra)</h2>`)
     const r = row(html, 'R33')
-    expect(r).toContain('<td>Medtag</td>')
-    expect(r).toContain('Other business services')
-    expect(r).toContain('Ændret 13.11.2026 · godkendt: Udelad')
+    expect(r).toContain('Slået fra 13.11.2026 · Gælder ikke os')
+    // A switched-off rule decides nothing, so it has no hit count and offers to come back on.
+    expect(r).toContain('Slå til')
     expect(row(html, 'R34')).toContain('Godkendt')
+    expect(row(html, 'R34')).toContain('Slå fra')
   })
 })

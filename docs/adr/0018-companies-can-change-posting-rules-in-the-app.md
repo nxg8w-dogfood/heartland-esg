@@ -1,6 +1,6 @@
 # 18. A company can change the ESG owner's posting rules in the app
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0046](0046-an-approved-posting-rule-is-never-changed.md)
 - **Date:** 2026-11-13
 - **Decided by:** @mortengad (tech lead), 2026-11-13
 - **Supersedes:** ADR 0015 decision 1, for posting rules only

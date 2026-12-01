@@ -3,7 +3,7 @@ import { builtinRuleBook, classifyLedger, withOwnRules, type OwnPostingRule } fr
 
 const own = (over: Partial<OwnPostingRule> = {}): OwnPostingRule => ({
   id: 'own-1', priority: 5, searchWord: 'periodisering', appliesTo: null, handling: 'exclude',
-  factorCode: null, moveTo: null, reason: 'Periodisering tæller ikke med', approvedOn: '',
+  factorCode: null, factorId: null, moveTo: null, reason: 'Periodisering tæller ikke med', approvedOn: '',
   own: true, editedOn: '2026-12-01', ...over,
 })
 
@@ -14,7 +14,7 @@ const posting = (text: string, account = '210003') => ({
 
 type Ledger = Parameters<typeof classifyLedger>[0]
 const ledger = (over: Partial<Ledger> = {}): Ledger =>
-  ({ postings: [], rules: [], manual: {}, ruleEdits: [], ownRules: [], ...over })
+  ({ postings: [], rules: [], manual: {}, ownRules: [], disabledRules: [], ...over })
 
 describe('withOwnRules', () => {
   it('puts an own rule in priority order among the seeded ones', () => {

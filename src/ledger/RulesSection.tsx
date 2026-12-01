@@ -9,8 +9,8 @@ import { spendFactorRegister } from '../data/spendFactorRegister'
 import { handlingLabels, type PostingHandling } from '../calc/spendRules'
 import { scope3Categories } from '../calc/scope3'
 import {
-  builtinRuleBook, ruleMatches, withOwnRules, withRuleEdits,
-  type ClassifiedPosting, type Condition, type ConditionField, type ConditionOperator, type EffectivePostingRule, type OwnPostingRule, type Posting, type PostingRuleEdit, type Rule,
+  builtinRuleBook, ruleMatches, withOwnRules,
+  type ClassifiedPosting, type Condition, type ConditionField, type ConditionOperator, type DisabledRule, type EffectivePostingRule, type OwnPostingRule, type Posting, type Rule,
 } from '../calc/ledger'
 import { emptyRuleFilter, filterAccountRules, filterExceptions, filterPostingRules, isRuleFiltered, type RuleFilter } from '../calc/ruleFilter'
 import { shadowedExceptions } from '../calc/shadowedExceptions'
@@ -372,33 +372,36 @@ export function StandardRulesSection({ ledger, setLedger, classified, factors }:
 function PostingRulesTable({ ledger, setLedger, classified, factors }: {
   ledger: LedgerState; setLedger: Dispatch<SetStateAction<LedgerState>>; classified: ClassifiedPosting[]; factors: readonly Factor[]
 }) {
-  const edits = ledger.ruleEdits
   const { open, setOpen, close, toggle } = useOpenRow()
   const [filter, setFilter] = useState<RuleFilter>(emptyRuleFilter)
   const [draft, setDraft] = useState<OwnPostingRule | null>(null)
   const { confirm, dialog } = useConfirm()
-  const rules = withRuleEdits(withOwnRules(builtinRuleBook, ledger.ownRules), edits).postingRules
+  // Switched-off rules still show, greyed out, so you can see what is off and switch it back on.
+  const off = new Map(ledger.disabledRules.map((d) => [d.ruleId, d]))
+  const rules = withOwnRules(builtinRuleBook, ledger.ownRules).postingRules
   const setOwn = (f: (rs: OwnPostingRule[]) => OwnPostingRule[]) => setLedger((l) => ({ ...l, ownRules: f(l.ownRules) }))
+  const setOff = (f: (ds: DisabledRule[]) => DisabledRule[]) => setLedger((l) => ({ ...l, disabledRules: f(l.disabledRules) }))
+  const toggleOff = (r: EffectivePostingRule) =>
+    setOff((ds) => (off.has(r.id) ? ds.filter((d) => d.ruleId !== r.id) : [...ds, { id: newId(), ruleId: r.id, reason: '', editedOn: today() }]))
   const hits = (id: string) => classified.filter((c) => c.hit.kind === 'posting' && c.hit.rule.id === id).length
   const factorName = (id: string | null) => (id ? (factors.find((f) => f.id === id)?.name ?? id) : '')
-  const ruleFactor = (r: EffectivePostingRule) => (r.edit ? (factorName(r.edit.factorId) || 'Kontoens') : (r.factorCode ?? ''))
+  const ruleFactor = (r: EffectivePostingRule) => (r.own ? (factorName(r.factorId ?? null) || 'Kontoens') : (r.factorCode ?? ''))
   const shown = filterPostingRules(rules, filter, ruleFactor)
-  const setEdits = (f: (es: PostingRuleEdit[]) => PostingRuleEdit[]) => setLedger((l) => ({ ...l, ruleEdits: f(l.ruleEdits) }))
-  const changed = edits.length
+  const disabled = ledger.disabledRules.length
   const mine = ledger.ownRules.length
 
   return (
     <section aria-labelledby="posting-rules-heading">
       {dialog}
       <h2 id="posting-rules-heading">
-        Posteringsregler ({rules.length}{changed ? `, ${changed} ændret` : ''}{mine ? `, ${mine} egne` : ''})
+        Posteringsregler ({rules.length}{mine ? `, ${mine} egne` : ''}{disabled ? `, ${disabled} slået fra` : ''})
       </h2>
       <p className="muted">
         Søgeordet matcher præcis som skrevet, med store og små bogstaver og mellemrum, i
         posteringstekst og leverandør, og reglerne gælder kun posteringer på konti, der medtages.
-        De godkendte regler kan du ændre handling, faktor og kategori på, og altid gendanne. Dine
-        egne regler kan du ændre fuldt ud og slette; de ligger i prioritetsrækkefølgen sammen med
-        de godkendte.
+        En godkendt regel kan ikke ændres — den er slået til eller fra. Vil du noget andet, laver
+        du din egen regel med lavere prioritetstal, så den vinder først. Dine egne regler kan du
+        ændre fuldt ud og slette; de ligger i prioritetsrækkefølgen sammen med de godkendte.
       </p>
       <p>
         <button type="button" disabled={draft !== null} onClick={() => { close(); setDraft(blankOwnRule(rules)) }}>Ny posteringsregel</button>
@@ -413,7 +416,7 @@ function PostingRulesTable({ ledger, setLedger, classified, factors }: {
       )}
       <RuleFilterBar
         label="Filtrer posteringsregler" filter={filter} setFilter={setFilter} shown={shown.length} total={rules.length} noun={['posteringsregel', 'posteringsregler']}
-        state={{ label: 'Ændret', options: [{ value: 'changed', label: 'Ændret for virksomheden' }, { value: 'approved', label: 'Som godkendt' }] }}
+        state={{ label: 'Slags', options: [{ value: 'own', label: 'Egne regler' }, { value: 'approved', label: 'Godkendte' }] }}
       />
       <div className="table-wrap">
         <table>
@@ -433,7 +436,7 @@ function PostingRulesTable({ ledger, setLedger, classified, factors }: {
           </thead>
           <tbody>
             {shown.map((r) => [
-              <tr key={r.id}>
+              <tr key={r.id} className={off.has(r.id) ? 'muted' : undefined}>
                 <th scope="row">{r.id}<span className="sub">Prioritet {r.priority}{r.own ? ' · egen regel' : ''}</span></th>
                 <td><code>{`«${r.searchWord}»`}</code></td>
                 <td>{category(r.appliesTo) || 'Alle'}</td>
@@ -443,24 +446,30 @@ function PostingRulesTable({ ledger, setLedger, classified, factors }: {
                 <td>
                   {r.reason}
                   <span className="sub">
-                    {r.edit
-                      ? <>Ændret {r.edit.editedOn ? formatDate(r.edit.editedOn) : ''} · godkendt: {handlingLabels[postingRuleById(r.id)?.handling ?? r.handling]}</>
+                    {off.has(r.id)
+                      ? <>Slået fra {off.get(r.id)!.editedOn ? formatDate(off.get(r.id)!.editedOn) : ''}{off.get(r.id)!.reason ? ` · ${off.get(r.id)!.reason}` : ''}</>
                       : r.own
                         ? <>Egen regel, skrevet her</>
                         : <>Godkendt {r.approvedOn ? formatDate(r.approvedOn) : '—'}</>}
                   </span>
                 </td>
-                <td className="num">{hits(r.id)}</td>
+                <td className="num">{off.has(r.id) ? '—' : hits(r.id)}</td>
                 <td>
-                  <button type="button" className="link" data-rule-edit={r.id} aria-expanded={open === r.id} onClick={() => toggle(r.id)}>
-                    {open === r.id ? 'Luk' : 'Rediger'}<span className="visually-hidden"> {r.id}</span>
-                  </button>
+                  {r.own ? (
+                    <button type="button" className="link" data-rule-edit={r.id} aria-expanded={open === r.id} onClick={() => toggle(r.id)}>
+                      {open === r.id ? 'Luk' : 'Rediger'}<span className="visually-hidden"> {r.id}</span>
+                    </button>
+                  ) : (
+                    <button type="button" className="link" onClick={() => toggleOff(r)}>
+                      {off.has(r.id) ? 'Slå til' : 'Slå fra'}<span className="visually-hidden"> {r.id}</span>
+                    </button>
+                  )}
                 </td>
               </tr>,
               open === r.id && (
                 <tr key={`${r.id}-edit`} className="rule-edit-row">
                   <td colSpan={9}>
-                    {r.own ? (
+                    {r.own && (
                       <OwnRuleEditor
                         rule={ledger.ownRules.find((x) => x.id === r.id) ?? (r as OwnPostingRule)}
                         title={`Ret ${r.id}`}
@@ -470,14 +479,6 @@ function PostingRulesTable({ ledger, setLedger, classified, factors }: {
                           setOwn((rs) => rs.filter((x) => x.id !== r.id))
                           setOpen(null)
                         }}
-                        onCancel={close}
-                      />
-                    ) : (
-                      <PostingRuleEditor
-                        rule={r}
-                        factors={factors}
-                        onSave={(edit) => { setEdits((es) => [...es.filter((e) => e.ruleId !== r.id), edit]); close() }}
-                        onRestore={() => { setEdits((es) => es.filter((e) => e.ruleId !== r.id)); close() }}
                         onCancel={close}
                       />
                     )}
@@ -492,8 +493,6 @@ function PostingRulesTable({ ledger, setLedger, classified, factors }: {
   )
 }
 
-const postingRuleById = (id: string) => builtinRuleBook.postingRules.find((r) => r.id === id)
-
 /** The next free E-number, so an own rule never collides with a seeded R-rule. */
 function blankOwnRule(rules: readonly EffectivePostingRule[]): OwnPostingRule {
   const taken = rules.map((r) => Number(/^E(\d+)$/.exec(r.id)?.[1] ?? 0))
@@ -502,7 +501,7 @@ function blankOwnRule(rules: readonly EffectivePostingRule[]): OwnPostingRule {
     id: `E${Math.max(0, ...taken) + 1}`,
     // After every seeded rule by default: an own rule should not silently pre-empt an approved one.
     priority: last + 1,
-    searchWord: '', appliesTo: null, handling: 'exclude', factorCode: null, moveTo: null,
+    searchWord: '', appliesTo: null, handling: 'exclude', factorCode: null, factorId: null, moveTo: null,
     reason: '', approvedOn: '', own: true, editedOn: today(),
   }
 }
@@ -587,64 +586,6 @@ function OwnRuleEditor({ rule, title, onSave, onDelete, onCancel }: {
   )
 }
 
-function PostingRuleEditor({ rule, factors, onSave, onRestore, onCancel }: {
-  rule: EffectivePostingRule; factors: readonly Factor[]
-  onSave: (edit: PostingRuleEdit) => void; onRestore: () => void; onCancel: () => void
-}) {
-  const id = useId()
-  // An unchanged rule starts from its approved factor, resolved to the factor table.
-  const [handling, setHandling] = useState<PostingHandling>(rule.handling)
-  const [factorId, setFactorId] = useState<string | null>(rule.edit ? rule.edit.factorId : builtinRuleBook.factorFor(rule.factorCode))
-  const [moveTo, setMoveTo] = useState<number | null>(rule.moveTo)
-  const [reason, setReason] = useState(rule.reason)
-  const chosen = factors.find((f) => f.id === factorId)
-
-  return (
-    <form
-      className="card"
-      aria-labelledby={`${id}-title`}
-      onKeyDown={(e) => { if (e.key === 'Escape') onCancel() }}
-      onSubmit={(e) => {
-        e.preventDefault()
-        onSave({ id: rule.edit?.id ?? newId(), ruleId: rule.id, handling, factorId, moveTo, reason: reason.trim(), editedOn: today() })
-      }}
-    >
-      <p id={`${id}-title`} className="strong">Ret {rule.id} «{rule.searchWord}» for denne virksomhed</p>
-      <div className="location-settings">
-        <div className="field">
-          <label htmlFor={`${id}-handling`}>Handling</label>
-          <select id={`${id}-handling`} value={handling} autoFocus onChange={(e) => setHandling(e.target.value as PostingHandling)}>
-            {(Object.keys(handlingLabels) as PostingHandling[]).map((h) => <option key={h} value={h}>{handlingLabels[h]}</option>)}
-          </select>
-        </div>
-        {handling !== 'exclude' && (
-          <>
-            <FactorSearchSelect id={`${id}-factor`} label="Faktor" value={factorId ?? ''} factors={factors} fits={fitsAmount} misfit="Ikke pr. beløb" emptyLabel="Kontoens faktor" allowEmpty onChange={(v) => setFactorId(v || null)} />
-            <div className="field">
-              <label htmlFor={`${id}-move`}>Flyt til kategori</label>
-              <select id={`${id}-move`} value={moveTo ?? ''} onChange={(e) => setMoveTo(e.target.value ? Number(e.target.value) : null)}>
-                <option value="">Kontoens kategori</option>
-                {scope3Categories.map((c) => <option key={c.nr} value={c.nr}>{c.nr}. {c.name}</option>)}
-              </select>
-            </div>
-          </>
-        )}
-        <div className="field wide">
-          <label htmlFor={`${id}-reason`}>Begrundelse</label>
-          <input id={`${id}-reason`} value={reason} onChange={(e) => setReason(e.target.value)} />
-        </div>
-      </div>
-      {handling === 'include' && chosen?.value === null && (
-        <p className="warning-text">{chosen.name} har endnu ingen værdi; posteringerne afventer, til den er udfyldt under Faktorer.</p>
-      )}
-      <div className="actions">
-        <button type="submit">Gem</button>{' '}
-        {rule.edit && <><button type="button" className="secondary" onClick={onRestore}>Gendan godkendt regel</button>{' '}</>}
-        <button type="button" className="secondary" onClick={onCancel}>Annullér</button>
-      </div>
-    </form>
-  )
-}
 
 function AccountRulesTable() {
   const [filter, setFilter] = useState<RuleFilter>(emptyRuleFilter)

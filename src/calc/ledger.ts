@@ -249,9 +249,29 @@ export type PostingRuleEdit = {
  * the same shape and is matched the same way; `own` is how the screen tells them apart, since only
  * an own rule can have its search word, priority and scope changed, or be deleted.
  */
-export type OwnPostingRule = PostingRule & { own: true; editedOn: string }
+export type OwnPostingRule = PostingRule & {
+  own: true
+  editedOn: string
+  /** A factor in the factor table, as on an exception; null uses the account's. Replaces factorCode. */
+  factorId: string | null
+}
 
-export type EffectivePostingRule = PostingRule & { edit?: PostingRuleEdit; own?: true }
+export type EffectivePostingRule = PostingRule & { edit?: PostingRuleEdit; own?: true; factorId?: string | null }
+
+/**
+ * An approved rule the ESG owner has turned off (ADR 0046). An approved rule is never edited: it
+ * is on or off, and anything else is done by writing an own rule that wins first. That keeps the
+ * approved set exactly as approved, so what is in force can be read off the page.
+ */
+/** `id` is the row's own id, unique per company: two companies may switch off the same rule. */
+export type DisabledRule = { id: string; ruleId: string; reason: string; editedOn: string }
+
+/** The approved rules that are switched off drop out of the book entirely. */
+export function withoutDisabled(book: RuleBook, disabled: readonly DisabledRule[]): RuleBook {
+  if (disabled.length === 0) return book
+  const off = new Set(disabled.map((d) => d.ruleId))
+  return { ...book, postingRules: book.postingRules.filter((r) => !off.has(r.id)) }
+}
 
 /** Lowest priority first, as firstPostingRule reads the list in order; ties keep their order. */
 const byPriority = (a: PostingRule, b: PostingRule) => a.priority - b.priority
@@ -325,6 +345,42 @@ export const builtinRuleBook: RuleBook = {
  * The rule book with a company's changes applied: an edited rule takes the change's handling,
  * factor, category and reason. A change to a rule that no longer exists is ignored.
  */
+/**
+ * Changes made under ADR 0018, read from data written before ADR 0046 made approved rules
+ * immutable. Each becomes what it always meant: the approved rule switched off, and an own rule
+ * in its place carrying what the change did. The approved rule's search word, priority and scope
+ * are copied, since a change could never alter them — so the result classifies identically.
+ *
+ * A change to a rule that is no longer in the rule file is dropped, as `withRuleEdits` dropped it.
+ */
+export function migrateRuleEdits(
+  edits: readonly PostingRuleEdit[],
+  nextId: (n: number) => string,
+  book: RuleBook = builtinRuleBook,
+): { disabled: DisabledRule[]; own: OwnPostingRule[] } {
+  const disabled: DisabledRule[] = []
+  const own: OwnPostingRule[] = []
+  for (const e of edits) {
+    const approved = book.postingRules.find((r) => r.id === e.ruleId)
+    if (!approved) continue
+    disabled.push({ id: e.id, ruleId: e.ruleId, reason: `Afløst af egen regel (${e.reason || 'ændret tidligere'})`, editedOn: e.editedOn })
+    own.push({
+      ...approved,
+      id: nextId(own.length + 1),
+      handling: e.handling,
+      moveTo: e.moveTo,
+      reason: e.reason,
+      factorCode: null,
+      factorId: e.factorId,
+      approvedOn: '',
+      own: true,
+      editedOn: e.editedOn,
+    })
+  }
+  return { disabled, own }
+}
+
+/** @deprecated Approved rules are immutable since ADR 0046; kept to read data written before it. */
 export function withRuleEdits(book: RuleBook, edits: readonly PostingRuleEdit[]): RuleBook {
   if (edits.length === 0) return book
   const byRule = new Map(edits.map((e) => [e.ruleId, e]))
@@ -396,7 +452,9 @@ export function classify(posting: Posting, rules: readonly Rule[], manual: Reado
     const status = statusFor[postingRule.handling]
     return {
       posting, status, hit: { kind: 'posting', rule: postingRule },
+      // An own rule names a factor in the table; an approved rule names a FaktorID in the register.
       factorId: status === 'excluded' ? null
+        : postingRule.own ? (postingRule.factorId ?? book.factorFor(accountRule.factorCode))
         : postingRule.edit ? (postingRule.edit.factorId ?? book.factorFor(accountRule.factorCode))
         : book.factorFor(postingRule.factorCode ?? accountRule.factorCode),
       category: postingRule.moveTo ?? accountRule.category,
@@ -412,13 +470,13 @@ export function classify(posting: Posting, rules: readonly Rule[], manual: Reado
 export function classifyLedger(
   ledger: {
     postings: readonly Posting[]; rules: readonly Rule[]; manual: Record<string, ManualAction>
-    ruleEdits?: readonly PostingRuleEdit[]; ownRules?: readonly OwnPostingRule[]
+    ownRules?: readonly OwnPostingRule[]; disabledRules?: readonly DisabledRule[]
   },
   book: RuleBook = builtinRuleBook,
 ): ClassifiedPosting[] {
   const manual = new Map(Object.entries(ledger.manual))
-  // Own rules join the list first, so a change to one of them is applied like any other.
-  const effective = withRuleEdits(withOwnRules(book, ledger.ownRules ?? []), ledger.ruleEdits ?? [])
+  // Switched-off approved rules go first, so an own rule can take a priority one of them held.
+  const effective = withOwnRules(withoutDisabled(book, ledger.disabledRules ?? []), ledger.ownRules ?? [])
   return ledger.postings.map((p) => classify(p, ledger.rules, manual, effective))
 }
 

@@ -13,7 +13,7 @@ import type { ActivityLine } from '../../calc/activity'
 import type { Survey } from '../../calc/commuting'
 import type { FactorSourceChoice } from '../../calc/factorSources'
 import type { Investment } from '../../calc/investments'
-import type { ImportBatch, ManualAction, OwnPostingRule, Posting, PostingRuleEdit, Rule } from '../../calc/ledger'
+import { migrateRuleEdits, type DisabledRule, type ImportBatch, type ManualAction, type OwnPostingRule, type Posting, type PostingRuleEdit, type Rule } from '../../calc/ledger'
 import { toHandling } from '../../calc/spendRules'
 import type { Scope1Line } from '../../calc/scope1'
 import type { TestNorm, Vehicle, VehicleFuel } from '../../calc/vehicles'
@@ -117,7 +117,7 @@ export function toRows(group: GroupData): Rows {
     for (const b of a.ledger.imports) put(c('import'), b.id, { [COMPANY]: id, [c('filnavn')]: b.fileName, [c('importeret')]: b.importedAt, [c('antal')]: b.count })
     for (const p of a.ledger.postings) put(c('postering'), p.id, postingRow(p, a.ledger.manual[p.id]))
     a.ledger.rules.forEach((r, i) => put(c('regel'), r.id, ruleRow(id, r, i)))
-    for (const e of a.ledger.ruleEdits) put(c('regel'), e.id, ruleEditRow(id, e))
+    for (const d of a.ledger.disabledRules) put(c('regel'), d.id, disabledRuleRow(id, d))
     for (const r of a.ledger.ownRules) put(c('regel'), r.id, ownRuleRow(id, r))
   }
   return rows
@@ -217,16 +217,19 @@ function ruleRow(company: string, r: Rule, order: number): Row {
   }
 }
 
-/** A change to a standard posting rule shares the rule table, marked by its RegelID (ADR 0018). */
-function ruleEditRow(company: string, e: PostingRuleEdit): Row {
+/**
+ * An approved rule switched off (ADR 0046) shares the rule table: Standardregel names the rule and
+ * Handling is empty. A row with both set is a change written under ADR 0018, read and migrated.
+ */
+function disabledRuleRow(company: string, d: DisabledRule): Row {
   return {
-    [COMPANY]: company, [c('navn')]: e.ruleId, [c('raekkefoelge')]: null,
-    // Type is required; it only says whether the edit counts the postings or not.
-    [c('regeltype')]: toChoice(c('regel'), c('regeltype'), e.handling === 'exclude' ? 'exclude' : 'tag'), [c('aktiv')]: true,
-    [c('betingelser')]: null, [c('faktorid')]: s(e.factorId), [c('kategori')]: null, [c('begrundelse')]: s(e.reason),
-    [c('standardregel')]: e.ruleId, [c('handling')]: toChoice(c('regel'), c('handling'), e.handling), [c('flyttil')]: n(e.moveTo), [c('aendret')]: s(e.editedOn),
+    [COMPANY]: company, [c('navn')]: d.ruleId, [c('raekkefoelge')]: null,
+    [c('regeltype')]: toChoice(c('regel'), c('regeltype'), 'exclude'), [c('aktiv')]: false,
+    [c('betingelser')]: null, [c('faktorid')]: null, [c('kategori')]: null, [c('begrundelse')]: s(d.reason),
+    [c('standardregel')]: d.ruleId, [c('handling')]: null, [c('flyttil')]: null, [c('aendret')]: s(d.editedOn),
   }
 }
+
 
 /**
  * A posting rule written in the app (ADR 0045) shares the rule table too. It is told apart by
@@ -239,7 +242,7 @@ function ownRuleRow(company: string, r: OwnPostingRule): Row {
     [COMPANY]: company, [c('navn')]: r.id, [c('raekkefoelge')]: r.priority,
     [c('regeltype')]: toChoice(c('regel'), c('regeltype'), r.handling === 'exclude' ? 'exclude' : 'tag'), [c('aktiv')]: true,
     [c('betingelser')]: JSON.stringify({ searchWord: r.searchWord, appliesTo: r.appliesTo }),
-    [c('faktorid')]: s(r.factorCode), [c('kategori')]: null, [c('begrundelse')]: s(r.reason),
+    [c('faktorid')]: s(r.factorId), [c('kategori')]: null, [c('begrundelse')]: s(r.reason),
     [c('standardregel')]: null, [c('handling')]: toChoice(c('regel'), c('handling'), r.handling),
     [c('flyttil')]: n(r.moveTo), [c('aendret')]: s(r.editedOn),
   }
@@ -269,6 +272,17 @@ export function fromRows(rows: Rows, view: { activeCompanyId?: string; activePer
         if (type === 'tag' || type === 'exclude') manual[key] = { postingId: key, type, factorId: optStr(r[c('manuelfaktor')]) ?? null, category: num(r[c('manuelkategori')]), reason: str(r[c('manuelbegrundelse')]) }
       }
       const points = of(c('indekspunkt'), id)
+      // Rows written before ADR 0046 carry both Standardregel and Handling: a change to an
+      // approved rule. Each becomes that rule switched off plus an own rule in its place.
+      const legacy = migrateRuleEdits(
+        of(c('regel'), id).filter(([, r]) => optStr(r[c('standardregel')]) && r[c('handling')]).map(([key, r]): PostingRuleEdit => ({
+          id: key, ruleId: str(r[c('standardregel')]),
+          handling: toHandling(fromChoice(c('regel'), c('handling'), r[c('handling')])) ?? 'exclude',
+          factorId: optStr(r[c('faktorid')]) ?? null, moveTo: num(r[c('flyttil')]),
+          reason: str(r[c('begrundelse')]), editedOn: str(r[c('aendret')]),
+        })),
+        (n) => `M${n}`,
+      )
       const account: AccountData = {
         ...base,
         version: ACCOUNT_VERSION,
@@ -320,22 +334,23 @@ export function fromRows(rows: Rows, view: { activeCompanyId?: string; activePer
             active: r[c('aktiv')] === true, conditions: JSON.parse(str(r[c('betingelser')]) || '[]') as Rule['conditions'],
             factorId: optStr(r[c('faktorid')]) ?? null, category: num(r[c('kategori')]) ?? 1, reason: str(r[c('begrundelse')]),
           })),
-          ownRules: of(c('regel'), id).filter(([, r]) => !optStr(r[c('standardregel')]) && r[c('handling')]).map(([key, r]): OwnPostingRule => {
+          ownRules: [...legacy.own, ...of(c('regel'), id).filter(([, r]) => !optStr(r[c('standardregel')]) && r[c('handling')]).map(([key, r]): OwnPostingRule => {
             const m = JSON.parse(str(r[c('betingelser')]) || '{}') as { searchWord?: unknown; appliesTo?: unknown }
             return {
               id: key, priority: num(r[c('raekkefoelge')]) ?? 0,
               searchWord: typeof m.searchWord === 'string' ? m.searchWord : '',
               appliesTo: typeof m.appliesTo === 'number' ? m.appliesTo : null,
               handling: toHandling(fromChoice(c('regel'), c('handling'), r[c('handling')])) ?? 'exclude',
-              factorCode: optStr(r[c('faktorid')]) ?? null, moveTo: num(r[c('flyttil')]),
+              factorCode: null, factorId: optStr(r[c('faktorid')]) ?? null, moveTo: num(r[c('flyttil')]),
               reason: str(r[c('begrundelse')]), approvedOn: '', own: true, editedOn: str(r[c('aendret')]),
             }
-          }).sort((x, y) => x.priority - y.priority || x.id.localeCompare(y.id)),
-          ruleEdits: of(c('regel'), id).filter(([, r]) => optStr(r[c('standardregel')])).map(([key, r]): PostingRuleEdit => ({
-            id: key, ruleId: str(r[c('standardregel')]),
-            handling: toHandling(fromChoice(c('regel'), c('handling'), r[c('handling')])) ?? 'exclude',
-            factorId: optStr(r[c('faktorid')]) ?? null, moveTo: num(r[c('flyttil')]), reason: str(r[c('begrundelse')]), editedOn: str(r[c('aendret')]),
-          })).sort((x, y) => x.ruleId.localeCompare(y.ruleId, 'da', { numeric: true }) || x.id.localeCompare(y.id)),
+          })].sort((x, y) => x.priority - y.priority || x.id.localeCompare(y.id)),
+          disabledRules: [
+            ...legacy.disabled,
+            ...of(c('regel'), id).filter(([, r]) => optStr(r[c('standardregel')]) && !r[c('handling')]).map(([key, r]): DisabledRule => ({
+              id: key, ruleId: str(r[c('standardregel')]), reason: str(r[c('begrundelse')]), editedOn: str(r[c('aendret')]),
+            })),
+          ].sort((x, y) => x.ruleId.localeCompare(y.ruleId, 'da', { numeric: true })),
           manual,
         },
       }

@@ -35,7 +35,7 @@ export function filterPostingRules<R extends EffectivePostingRule>(rules: readon
     matchesQuery([r.id, r.searchWord, r.reason, factorName(r)].join(' '), f.search) &&
     (!f.handling || r.handling === f.handling) &&
     (!f.category || String(r.appliesTo) === f.category || String(r.moveTo) === f.category) &&
-    (!f.state || (f.state === 'changed') === !!r.edit))
+    (!f.state || (f.state === 'own') === !!r.own))
 }
 
 /** The account rules that pass. */

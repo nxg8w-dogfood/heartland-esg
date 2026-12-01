@@ -18,6 +18,7 @@ import { factorPublications } from '../data/factorPublications'
 import type { FactorSourceChoice, FactorSources } from '../calc/factorSources'
 import { emptyLedger, type LedgerState } from '../ledger/state'
 import { toHandling } from '../calc/spendRules'
+import { migrateRuleEdits, type DisabledRule, type OwnPostingRule, type PostingRuleEdit } from '../calc/ledger'
 import { defaultLocation } from '../scope2/defaultLocation'
 import { defaultRelevance, type Relevance } from '../scope3/relevance'
 import { newId } from '../newId'
@@ -89,6 +90,16 @@ const isIsoDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-
  * Parses saved or imported data. Missing sections get their defaults. Records without an id,
  * lines of an unknown type, and Scope 2 lines for a location that doesn't exist are dropped.
  */
+/**
+ * Changes to approved rules written under ADR 0018, read from older data. Each becomes the
+ * approved rule switched off plus an own rule in its place (ADR 0046), so nothing reclassifies.
+ * Ids are Mn, colliding with neither the approved Rn nor an own En.
+ */
+function migratedEdits(edits: readonly PostingRuleEdit[]): { disabled: DisabledRule[]; own: OwnPostingRule[] } {
+  // One change per rule, as before: a later one for the same rule replaced an earlier one.
+  return migrateRuleEdits([...new Map(edits.map((e) => [e.ruleId, e])).values()], (n) => `M${n}`)
+}
+
 export function parseAccount(input: unknown): LoadResult {
   if (!isObject(input)) return { ok: false, error: 'Filen indeholder ikke et klimaregnskab.' }
   if (input.version !== 1 && input.version !== 2 && input.version !== ACCOUNT_VERSION) {
@@ -103,6 +114,7 @@ export function parseAccount(input: unknown): LoadResult {
     dropped += value.length - kept.length
     return kept as T[]
   }
+
   const groupIn = (ids: readonly { id: string }[]) => {
     const known = new Set(ids.map((g) => g.id))
     return (item: Record<string, unknown>) => typeof item.group === 'string' && known.has(item.group)
@@ -118,6 +130,12 @@ export function parseAccount(input: unknown): LoadResult {
     : base.locations
   const locationIds = new Set(locations.map((l) => l.id))
   const ledgerIn = isObject(input.ledger) ? input.ledger : {}
+  const legacyEdits = list<PostingRuleEdit>(ledgerIn.ruleEdits, (e) =>
+    typeof e.ruleId === 'string' && e.ruleId !== '' && toHandling(e.handling) !== null &&
+    (e.factorId === null || typeof e.factorId === 'string') &&
+    (e.moveTo === null || (typeof e.moveTo === 'number' && Number.isInteger(e.moveTo) && e.moveTo >= 1 && e.moveTo <= 15)))
+    .map((e) => ({ ...e, handling: toHandling(e.handling)!, reason: typeof e.reason === 'string' ? e.reason : '', editedOn: typeof e.editedOn === 'string' ? e.editedOn : '' }))
+  const migrated = migratedEdits(legacyEdits)
   const postings = list<LedgerState['postings'][number]>(ledgerIn.postings)
   const postingIds = new Set(postings.map((p) => p.id))
   const manual = isObject(ledgerIn.manual)
@@ -198,14 +216,14 @@ export function parseAccount(input: unknown): LoadResult {
       postings,
       imports: list(ledgerIn.imports),
       rules: list(ledgerIn.rules, (r) => Array.isArray(r.conditions)),
-      // One change per standard rule; a later one for the same rule replaces an earlier one.
-      ruleEdits: [...new Map(list<LedgerState['ruleEdits'][number]>(ledgerIn.ruleEdits, (e) =>
-        typeof e.ruleId === 'string' && e.ruleId !== '' && toHandling(e.handling) !== null &&
-        (e.factorId === null || typeof e.factorId === 'string') &&
-        (e.moveTo === null || (typeof e.moveTo === 'number' && Number.isInteger(e.moveTo) && e.moveTo >= 1 && e.moveTo <= 15)))
-        .map((e) => [e.ruleId, { ...e, handling: toHandling(e.handling)!, reason: typeof e.reason === 'string' ? e.reason : '', editedOn: typeof e.editedOn === 'string' ? e.editedOn : '' }] as const)).values()],
+      // Changes written before ADR 0046 become a switched-off rule plus an own rule in its place.
+      disabledRules: [
+        ...migrated.disabled,
+        ...list<LedgerState['disabledRules'][number]>(ledgerIn.disabledRules, (d) => typeof d.ruleId === 'string' && d.ruleId !== '')
+          .map((d) => ({ id: d.id, ruleId: d.ruleId, reason: typeof d.reason === 'string' ? d.reason : '', editedOn: typeof d.editedOn === 'string' ? d.editedOn : '' })),
+      ],
       // A rule written in the app, kept only when it can actually match something.
-      ownRules: list<LedgerState['ownRules'][number]>(ledgerIn.ownRules, (r) =>
+      ownRules: [...migrated.own, ...list<LedgerState['ownRules'][number]>(ledgerIn.ownRules, (r) =>
         typeof r.id === 'string' && r.id !== '' &&
         typeof r.searchWord === 'string' && r.searchWord.trim() !== '' &&
         toHandling(r.handling) !== null &&
@@ -217,7 +235,7 @@ export function parseAccount(input: unknown): LoadResult {
           priority: typeof r.priority === 'number' && Number.isFinite(r.priority) ? r.priority : 0,
           reason: typeof r.reason === 'string' ? r.reason : '',
           approvedOn: '', editedOn: typeof r.editedOn === 'string' ? r.editedOn : '',
-        })),
+        }))],
       manual: manual as LedgerState['manual'],
     },
   }

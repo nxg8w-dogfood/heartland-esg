@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { postingRules } from '../data/scope3Rules'
 import { ACCOUNT_VERSION, emptyAccount, parseAccount, type AccountData } from './account'
 
 const sample = (): AccountData => {
@@ -88,21 +89,28 @@ describe('parseAccount', () => {
     expect(r.ok && r.dropped).toBe(7)
   })
 
-  it('keeps one valid change per posting rule and drops the rest', () => {
+  it('migrates a change written before ADR 0046 to a switched-off rule and an own rule', () => {
     const a = emptyAccount()
     const e = (o: Record<string, unknown>) => ({ id: String(o.id), ruleId: 'R33', handling: 'include', factorId: null, moveTo: null, reason: 'x', editedOn: '2026-11-13', ...o })
     const r = parseAccount({ ...a, ledger: { ...a.ledger, ruleEdits: [
       e({ id: 'a' }), e({ id: 'b', handling: 'review' }), e({ id: 'c', ruleId: 'R34', handling: 'maybe' }), e({ id: 'g', ruleId: 'R37', handling: 'pending' }), e({ id: 'd', ruleId: 'R35', moveTo: 16 }), e({ id: 'f', ruleId: 'R36', reason: undefined }),
     ] } })
-    expect(r.ok && r.account.ledger.ruleEdits.map((x) => [x.id, x.handling, x.reason])).toEqual([['b', 'include', 'x'], ['g', 'exclude', 'x'], ['f', 'include', '']])
+    // Same three survive validation as before; each is now the approved rule off, plus an own rule.
+    expect(r.ok && r.account.ledger.disabledRules.map((d) => [d.id, d.ruleId])).toEqual([['b', 'R33'], ['g', 'R37'], ['f', 'R36']])
+    expect(r.ok && r.account.ledger.ownRules.map((x) => [x.id, x.handling, x.reason])).toEqual([['M1', 'include', 'x'], ['M2', 'exclude', 'x'], ['M3', 'include', '']])
+    // The own rule stands where the approved one did, so nothing reclassifies.
+    const r33 = postingRules.find((x) => x.id === 'R33')!
+    expect(r.ok && r.account.ledger.ownRules[0]).toMatchObject({ searchWord: r33.searchWord, priority: r33.priority, appliesTo: r33.appliesTo })
   })
 
   it('reads an account saved before rule changes existed', () => {
     const a = emptyAccount()
     const old: Partial<typeof a.ledger> = { ...a.ledger }
-    delete old.ruleEdits
+    delete old.ownRules
+    delete old.disabledRules
     const r = parseAccount({ ...a, ledger: old })
-    expect(r.ok && r.account.ledger.ruleEdits).toEqual([])
+    expect(r.ok && r.account.ledger.ownRules).toEqual([])
+    expect(r.ok && r.account.ledger.disabledRules).toEqual([])
   })
 
   it('drops manual ledger actions for postings that no longer exist', () => {

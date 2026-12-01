@@ -49,10 +49,10 @@ describe('filterPostingRules', () => {
     expect(pr({ category: '2' })).not.toContain('R10')
   })
 
-  it('filters changed rules from approved ones', () => {
-    const edited = rules.map((r) => (r.id === 'R33' ? { ...r, edit: { id: 'e', ruleId: 'R33', handling: 'include' as const, factorId: null, moveTo: null, reason: '', editedOn: '' } } : r))
-    expect(pr({ state: 'changed' }, edited)).toEqual(['R33'])
-    expect(pr({ state: 'approved' }, edited)).toHaveLength(rules.length - 1)
+  it('filters own rules from approved ones', () => {
+    const withOwn = [...rules, { ...rules[0], id: 'E1', own: true as const }]
+    expect(pr({ state: 'own' }, withOwn)).toEqual(['E1'])
+    expect(pr({ state: 'approved' }, withOwn)).toHaveLength(rules.length)
   })
 })
 
