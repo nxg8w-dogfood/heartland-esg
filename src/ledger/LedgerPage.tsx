@@ -64,17 +64,12 @@ export function LedgerPage({ ledger, setLedger, factors, subpage = 'posteringer'
         </ul>
       </nav>
 
-      {subpage === 'regler' && <StandardRulesSection ledger={ledger} setLedger={setLedger} classified={classified} factors={factors} />}
-      {subpage === 'undtagelser' && <ExceptionsSection ledger={ledger} setLedger={setLedger} classified={classified} factors={factors} />}
-      {subpage === 'posteringer' && (
+      {subpage === 'import' && (
         <>
           <p className="lead">
-            Importer posteringer fra finanssystemet. ESG-ansvarliges kontoregler giver hver konto en
-            Scope 3-kategori og en EXIOBASE-faktor, og posteringsreglerne finjusterer enkelte posteringer
-            ud fra et søgeord (se <a href={ledgerHref('regler')}>Regler</a>). Dine
-            egne <a href={ledgerHref('undtagelser')}>undtagelser</a> går forud for begge, og en manuel
-            handling på en postering går forud for alt. En postering medtages eller udelades; medtagne
-            posteringer indgår i deres kategori i Scope 3.
+            Importer posteringer fra finanssystemet. Filen læses i browseren; kolonnerne genkendes
+            automatisk og kan rettes, før der importeres. Når posteringerne er inde, tagges de af
+            reglerne og vises under <a href={ledgerHref('posteringer')}>Posteringer</a>.
           </p>
 
           <ImportSection
@@ -123,6 +118,22 @@ export function LedgerPage({ ledger, setLedger, factors, subpage = 'posteringer'
               </ul>
             </section>
           )}
+        </>
+      )}
+
+      {subpage === 'regler' && <StandardRulesSection ledger={ledger} setLedger={setLedger} classified={classified} factors={factors} />}
+      {subpage === 'undtagelser' && <ExceptionsSection ledger={ledger} setLedger={setLedger} classified={classified} factors={factors} />}
+      {subpage === 'posteringer' && (
+        <>
+          <p className="lead">
+            Posteringer fra finanssystemet, som de er tagget. Kontoreglerne giver hver konto en
+            Scope 3-kategori og en EXIOBASE-faktor, og posteringsreglerne finjusterer enkelte
+            posteringer ud fra et søgeord (se <a href={ledgerHref('regler')}>Regler</a>). Dine
+            egne <a href={ledgerHref('undtagelser')}>undtagelser</a> går forud for begge, og en manuel
+            handling på en postering går forud for alt. En postering medtages eller udelades; medtagne
+            posteringer indgår i deres kategori i Scope 3.
+            {ledger.postings.length === 0 && <> Der er ingen posteringer endnu — <a href={ledgerHref('import')}>importér en fil</a>.</>}
+          </p>
 
           {ledger.postings.length > 0 && (
             <dl className="tiles" aria-live="polite">

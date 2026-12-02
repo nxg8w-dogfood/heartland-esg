@@ -22,8 +22,11 @@ describe('LedgerPage sub-pages', () => {
     expect(html).toContain('<a href="#/kontoplan/undtagelser">Undtagelser</a>')
   })
 
-  it('shows the import and postings on Posteringer only', () => {
-    expect(render([])).toContain('Importer posteringer')
+  it('keeps importing on its own tab, away from the posting list', () => {
+    // The file chooser and the past imports used to sit above the postings and push them down the
+    // page on every visit, though a file is imported a few times a year.
+    expect(render([], 'import')).toContain('Importer posteringer')
+    expect(render([])).not.toContain('Importer posteringer')
     expect(render([], 'regler')).not.toContain('Importer posteringer')
     expect(render([], 'regler')).toContain('Posteringsregler')
     expect(render([], 'undtagelser')).toContain('Ingen undtagelser endnu.')
