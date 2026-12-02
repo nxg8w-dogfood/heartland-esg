@@ -45,13 +45,23 @@ const dk = (n: number, decimals = 0) =>
 
 const billions = (n: number) => `${dk(n / 1e9, 1)} mia. kr.`
 
+/** A figure a caller left out is nothing to ask about. */
+const finite = (n: number | undefined) => (typeof n === 'number' && Number.isFinite(n) ? n : 0)
+
 /**
  * The figures worth a second look, most alarming first. `rows` is category 15's holdings, which
  * are checked one by one: a single wrong investee is invisible in the category's total.
  */
 export function implausibleTotals(totals: AccountTotals, rows: readonly InvestmentResult[] = []): Implausible[] {
-  const found: Implausible[] = []
+  return [...implausibleHoldings(rows), ...implausibleScopes(totals)]
+}
 
+/**
+ * The holdings worth a second look. A page that shows kategori 15 can warn where the wrong figure
+ * is entered, without knowing the rest of the account.
+ */
+export function implausibleHoldings(rows: readonly InvestmentResult[]): Implausible[] {
+  const found: Implausible[] = []
   for (const r of rows) {
     if (r.excluded || !r.included) continue
     const revenue = r.investment.revenueDKK
@@ -76,16 +86,26 @@ export function implausibleTotals(totals: AccountTotals, rows: readonly Investme
     }
   }
 
-  if (totals.scope1 > limits.scope1TCO2e) {
+  return found
+}
+
+/**
+ * The scope totals worth a second look. Each figure is optional, so a page that shows one scope
+ * asks about that one alone.
+ */
+export function implausibleScopes(totals: Partial<Pick<AccountTotals, 'scope1' | 'scope2Location' | 'scope2Market' | 'scope3'>>): Implausible[] {
+  const found: Implausible[] = []
+
+  if (finite(totals.scope1) > limits.scope1TCO2e) {
     found.push({
       where: 'Scope 1',
-      value: `${dk(totals.scope1)} tCO2e`,
+      value: `${dk(finite(totals.scope1))} tCO2e`,
       means: 'Svarer til at brænde omkring 4 mio. liter diesel af.',
       check: 'Tjek enhederne på aktivitetslinjerne — er en mængde angivet i MWh, men læst som kWh?',
     })
   }
 
-  const scope2 = Math.max(totals.scope2Location, totals.scope2Market)
+  const scope2 = Math.max(finite(totals.scope2Location), finite(totals.scope2Market))
   if (scope2 > limits.scope2TCO2e) {
     found.push({
       where: 'Scope 2',
@@ -95,10 +115,10 @@ export function implausibleTotals(totals: AccountTotals, rows: readonly Investme
     })
   }
 
-  if (totals.scope3 > limits.scope3TCO2e) {
+  if (finite(totals.scope3) > limits.scope3TCO2e) {
     found.push({
       where: 'Scope 3',
-      value: `${dk(totals.scope3)} tCO2e`,
+      value: `${dk(finite(totals.scope3))} tCO2e`,
       means: 'En million tons er på niveau med et helt lands mindre sektorer.',
       check: 'Se de enkelte kategorier — som regel kommer det fra én kategori med ét forkert tal.',
     })

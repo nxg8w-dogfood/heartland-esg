@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { implausibleTotals, limits } from './plausibility'
+import { implausibleHoldings, implausibleScopes, implausibleTotals, limits } from './plausibility'
 import type { AccountTotals } from './accountTotals'
 import type { InvestmentResult } from './investments'
 
@@ -65,5 +65,23 @@ describe('implausibleTotals', () => {
   it('stays quiet exactly at a limit, so a threshold is a ceiling and not a trap', () => {
     expect(implausibleTotals(totals({ scope1: limits.scope1TCO2e }))).toEqual([])
     expect(implausibleTotals(totals({ scope1: limits.scope1TCO2e + 1 }))).toHaveLength(1)
+  })
+})
+
+describe('one page at a time', () => {
+  it('asks only about the scopes the caller gives it', () => {
+    expect(implausibleScopes({ scope3: 1_090_992 }).map((w) => w.where)).toEqual(['Scope 3'])
+    expect(implausibleScopes({})).toEqual([])
+  })
+
+  it('asks about the holdings without the rest of the account', () => {
+    const out = implausibleHoldings([holding({}, { kgCO2e: 5_000_000_000 })])
+    expect(out.map((w) => w.where)).toEqual(['Kategori 15 — Donau Agro ApS'])
+  })
+
+  it('together they are what the whole account asks', () => {
+    const t = totals({ scope3: 1_090_992 })
+    const rows = [holding({ revenueDKK: 350e9 })]
+    expect(implausibleTotals(t, rows)).toEqual([...implausibleHoldings(rows), ...implausibleScopes(t)])
   })
 })
