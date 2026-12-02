@@ -187,6 +187,11 @@ describe('Scope3Page', () => {
     const html = render('#/scope3/kategori-1', withOverride)
     expect(html).toContain('Manuel handling — Firmabil')
     expect(html).toContain('Følg reglerne')
+    // Line asked for this on the category pages: exclude one posting, or give it its own factor,
+    // without leaving the category you are reading.
+    expect(html).toContain('<th scope="col">Manuel handling</th>')
+    expect(html).toContain('>Ekskluder</option>')
+    expect(html).toContain('>Tag med faktor…</option>')
     // Moved out of category 2 by the override
     expect(render('#/scope3/kategori-2', withOverride)).not.toContain('Volvo XC60')
   })
