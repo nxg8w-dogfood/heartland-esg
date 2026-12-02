@@ -16,7 +16,7 @@ import { useConfirm } from '../confirm'
 import { useDocumentList } from '../storage/documents'
 import { DocumentsPanel } from '../documents/DocumentsPanel'
 import { InvestmentsImport } from './InvestmentsImport'
-import { findInvestments, largestEmitters, previousYear, type InvestmentSort, type PreviousYear } from '../calc/investmentHistory'
+import { findInvestments, groupInvestments, largestEmitters, previousYear, type InvestmentSort, type PreviousYear } from '../calc/investmentHistory'
 
 const blank = (date: string): Investment => ({
   id: newId(), date, company: '', ownershipPct: null, accountingMethod: 'Other investments', climateMethod: 'Investment-specific method',
@@ -53,6 +53,34 @@ export function InvestmentsSection({ cat15, investments, setInvestments, period,
   const [sort, setSort] = useState<InvestmentSort>('list')
   const results = investments.map((inv) => investmentResult(inv, appRates, period, factors, deflation))
   const shown = findInvestments(results, query, sort)
+  // Grouped by where each holding stands, so the ones that are not done are at the top instead of
+  // scattered through 80 cards. Off while sorting by emissions, where the order is the point.
+  const [grouped, setGrouped] = useState(true)
+  const groups = groupInvestments(shown, counted)
+  const byStage = grouped && sort === 'list'
+  const card = (result: InvestmentResult) => {
+    const inv = result.investment
+    return (
+        <InvestmentCard
+          key={inv.id}
+          result={result}
+          lastYear={previousYear(inv, investments, appRates, factors, deflation)}
+          options={options}
+          counted={counted.has(inv.id)}
+          onChange={(patch) => update(inv.id, patch)}
+          onDelete={async () => {
+            if (await confirm(`Slet ${inv.company || 'investeringen'}?${andDocuments(new Set([inv.id]), 'Dens')}`)) setInvestments((is) => is.filter((i) => i.id !== inv.id))
+          }}
+          documents={
+            <DocumentsPanel
+              parentId={inv.id} owner={inv.company} what="investeringen" example="selskabets ESG-rapport"
+              documents={documents} confirm={confirm}
+            />
+          }
+          documentCount={documents.count(inv.id)}
+        />
+    )
+  }
 
   return (
     <section aria-labelledby={`${id}-heading`}>
@@ -128,6 +156,13 @@ export function InvestmentsSection({ cat15, investments, setInvestments, period,
               <option value="name">Navn A–Å</option>
             </select>
           </div>
+          <div className="field">
+            <label htmlFor={`${id}-group`}>Gruppér</label>
+            <select id={`${id}-group`} value={grouped ? 'stage' : 'none'} onChange={(e) => setGrouped(e.target.value === 'stage')}>
+              <option value="stage">Efter hvor langt de er</option>
+              <option value="none">Ingen</option>
+            </select>
+          </div>
           <p id={`${id}-shown`} className="muted" role="status">
             {shown.length === investments.length ? `${formatNumber(shown.length, 0)} investeringer.` : `${formatNumber(shown.length, 0)} af ${formatNumber(investments.length, 0)} investeringer passer på søgningen.`}
           </p>
@@ -140,26 +175,15 @@ export function InvestmentsSection({ cat15, investments, setInvestments, period,
         </div>
       )}
 
-      {shown.map((result) => { const inv = result.investment; return (
-        <InvestmentCard
-          key={inv.id}
-          result={result}
-          lastYear={previousYear(inv, investments, appRates, factors, deflation)}
-          options={options}
-          counted={counted.has(inv.id)}
-          onChange={(patch) => update(inv.id, patch)}
-          onDelete={async () => {
-            if (await confirm(`Slet ${inv.company || 'investeringen'}?${andDocuments(new Set([inv.id]), 'Dens')}`)) setInvestments((is) => is.filter((i) => i.id !== inv.id))
-          }}
-          documents={
-            <DocumentsPanel
-              parentId={inv.id} owner={inv.company} what="investeringen" example="selskabets ESG-rapport"
-              documents={documents} confirm={confirm}
-            />
-          }
-          documentCount={documents.count(inv.id)}
-        />
-      ) })}
+      {byStage
+        ? groups.map((g) => (
+          <section key={g.stage.id} aria-labelledby={`${id}-${g.stage.id}`}>
+            <h3 id={`${id}-${g.stage.id}`}>{g.stage.label} ({formatNumber(g.results.length, 0)})</h3>
+            <p className="muted">{g.stage.note}</p>
+            {g.results.map(card)}
+          </section>
+        ))
+        : shown.map(card)}
 
       {cat15.rows.length > 0 && (
         <p className="strong">

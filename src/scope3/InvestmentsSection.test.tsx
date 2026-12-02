@@ -158,3 +158,36 @@ describe('a holding left out or marked complete (ADR 0038)', () => {
     expect(html).toMatch(/class="muted last-year" title="Sidste år \([^"]*\): 200,000 t · ejerandel 40,00 %"/)
   })
 })
+
+describe('grouping by how far each holding has got', () => {
+  // Line has 79 holdings imported from the group system; the unfinished ones were scattered
+  // among them, and the only way to find one was to scroll.
+  const many = () => [
+    holding({ id: 'a', company: 'Færdig A/S', complete: true }),
+    onRevenue({ id: 'b', company: 'Mangler ApS', revenueDKK: null }),
+    holding({ id: 'c', company: 'Klar ApS' }),
+    holding({ id: 'd', company: 'Udeladt ApS', excluded: true, excludedReason: 'Solgt' }),
+  ]
+
+  it('heads each stage with its count, unfinished first', () => {
+    const html = render(many())
+    const at = (s: string) => html.indexOf(s)
+    expect(html).toContain('Mangler data (1)')
+    expect(html).toContain('Klar til at markeres færdig (1)')
+    expect(html).toContain('Færdig (1)')
+    expect(html).toContain('Udeladt (1)')
+    expect(at('Mangler data (1)')).toBeLessThan(at('Klar til at markeres færdig (1)'))
+    expect(at('Klar til at markeres færdig (1)')).toBeLessThan(at('Færdig (1)'))
+  })
+
+  it('offers to turn the grouping off', () => {
+    expect(render(many())).toContain('>Gruppér</label>')
+    expect(render(many())).toContain('Efter hvor langt de er')
+  })
+
+  it('leaves a single holding ungrouped, with no controls at all', () => {
+    const html = render([holding({})])
+    expect(html).not.toContain('Gruppér')
+    expect(html).not.toContain('Mangler data (')
+  })
+})

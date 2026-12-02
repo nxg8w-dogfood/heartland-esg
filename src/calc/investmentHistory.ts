@@ -109,3 +109,36 @@ function importedFactor(r: PlanRow): Partial<Investment> {
   const factorId = importedFactorId(r)
   return factorId ? { factorId } : {}
 }
+
+/**
+ * Where a holding stands, for grouping the list. The order is the order of work: what cannot be
+ * finished yet, then what can be finished now, then what is done.
+ */
+export type InvestmentStage = 'missing' | 'ready' | 'undecided' | 'done' | 'left-out'
+
+export const investmentStages: readonly { id: InvestmentStage; label: string; note: string }[] = [
+  { id: 'missing', label: 'Mangler data', note: 'Tæller ikke med, og kan ikke gøres færdig, før tallene er der.' },
+  { id: 'ready', label: 'Klar til at markeres færdig', note: 'Tæller med, og der mangler ikke noget — sæt flueben i Færdig.' },
+  { id: 'undecided', label: 'Ikke besluttet', note: 'Hverken medtaget eller udeladt endnu.' },
+  { id: 'done', label: 'Færdig', note: 'Markeret færdig.' },
+  { id: 'left-out', label: 'Udeladt', note: 'Udeladt med en begrundelse.' },
+]
+
+/** `counted` is the holdings category 15 actually counts in the period (cat15.rows). */
+export function investmentStage(result: InvestmentResult, counted: ReadonlySet<string>): InvestmentStage {
+  const { investment: i } = result
+  if (i.excluded === true) return 'left-out'
+  if (result.pending) return 'missing'
+  if (!counted.has(i.id)) return 'undecided'
+  return i.complete === true ? 'done' : 'ready'
+}
+
+/** The list in stages, unfinished first, keeping each stage's own order. Empty stages are left out. */
+export function groupInvestments(
+  results: readonly InvestmentResult[],
+  counted: ReadonlySet<string>,
+): { stage: (typeof investmentStages)[number]; results: InvestmentResult[] }[] {
+  return investmentStages
+    .map((stage) => ({ stage, results: results.filter((r) => investmentStage(r, counted) === stage.id) }))
+    .filter((g) => g.results.length > 0)
+}
