@@ -18,6 +18,8 @@ import { ActivityLinesSection } from '../activity/ActivityLinesSection'
 import { FreightSection } from './FreightSection'
 import { CommutingSection } from './CommutingSection'
 import { InvestmentsSection } from './InvestmentsSection'
+import { CheckTheNumbers } from '../overview/CheckTheNumbers'
+import { implausibleHoldings, implausibleScopes } from '../calc/plausibility'
 import { WasteCharts } from './WasteCharts'
 import { WasteImport } from './WasteImport'
 import { PurchasesSection } from './PurchasesSection'
@@ -84,6 +86,13 @@ export function Scope3Page(props: Props) {
   const calculated: Record<number, number> = { 1: cat1.total, 2: cat2.total, 3: cat3.total, 4: cat4.total, 5: cat5.total, 6: cat6.total + cat6Spend.total, 7: cat7.total, 15: cat15.total }
   const isIncluded = (nr: number) => relevance[nr]?.relevant ?? false
   const total = includedScope3Total(calculated, relevance)
+  // The smell test, where the figure is shown: the category's own holdings, and Scope 3's total
+  // when the page shows it. Oversigt asks about the whole account; here it is the reader's own page.
+  const oddHoldings = useMemo(() => implausibleHoldings(cat15.rows), [cat15])
+  const odd = useMemo(
+    () => (subpage === 'oversigt' ? [...oddHoldings, ...implausibleScopes({ scope3: total })] : oddHoldings),
+    [subpage, oddHoldings, total],
+  )
   const pendingRelevant = scope3Categories.filter((c) => isIncluded(c.nr) && !(c.nr in calculated))
   const excludedNote = (nr: number) => (isIncluded(nr) ? undefined : 'Markeret ikke relevant — tæller ikke med')
 
@@ -144,6 +153,7 @@ export function Scope3Page(props: Props) {
               </p>
             )}
           </section>
+          <CheckTheNumbers odd={odd} id="s3-odd" />
           <CategoriesOverview relevance={relevance} calculated={calculated} />
         </>
       )}
@@ -233,7 +243,12 @@ export function Scope3Page(props: Props) {
 
       {subpage === 'kategori-7' && <CommutingSection cat7={cat7} surveys={surveys} setSurveys={setSurveys} factors={factors} period={period} />}
 
-      {subpage === 'kategori-15' && <InvestmentsSection cat15={cat15} investments={investments} setInvestments={setInvestments} period={period} factors={factors} deflation={deflation} tab={cat15Tab} />}
+      {subpage === 'kategori-15' && (
+        <>
+          <CheckTheNumbers odd={odd} id="cat15-odd" />
+          <InvestmentsSection cat15={cat15} investments={investments} setInvestments={setInvestments} period={period} factors={factors} deflation={deflation} tab={cat15Tab} />
+        </>
+      )}
 
       {subpage === 'indstillinger' && (
         <>

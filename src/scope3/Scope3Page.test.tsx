@@ -218,3 +218,36 @@ describe('Scope3Page', () => {
     expect(render('#/scope3/kategori-4')).not.toContain('Spendbaseret som kategori 1')
   })
 })
+
+describe('a figure the arithmetic accepts but a reader would not (#144)', () => {
+  // Heartland A/S showed 1.090.992 tCO2e, of which kategori 15 was 99,7 %. The smell test caught
+  // it on Oversigt, but the pages that show the figure said nothing, which is where the reader is.
+  const thousandfold = (a: ReturnType<typeof emptyAccount>) => {
+    a.investments.push({
+      id: 'i-donau', date: '2025-12-31', company: 'Donau Agro ApS', ownershipPct: 48.93,
+      accountingMethod: 'Ass.', climateMethod: '', dataSource: 'Koncernudtræk', basis: 'Revenue',
+      totalKgCO2e: null, revenueDKK: 350e9, revenueLocal: null, localCurrency: 'DKK',
+      rateLocalToDKK: null, investmentDKK: null, factorKgPerEUR: 0.127, factorSource: 'Egen',
+      country: 'Danmark',
+    })
+  }
+
+  it('asks about the holding on kategori 15, where the number is entered', () => {
+    const html = render(scope3Href('kategori-15'), thousandfold)
+    expect(headings(html)).toContain('Tjek tallene')
+    expect(html).toContain('Kategori 15 — Donau Agro ApS')
+    expect(html).toContain('tusinder')
+  })
+
+  it('asks about the total and the holding on the Scope 3 overview', () => {
+    const html = render('#/scope3', thousandfold)
+    expect(headings(html)).toContain('Tjek tallene')
+    expect(html).toContain('>Scope 3</th>')
+    expect(html).toContain('Kategori 15 — Donau Agro ApS')
+  })
+
+  it('says nothing when every figure is one a reader would accept', () => {
+    expect(headings(render('#/scope3'))).not.toContain('Tjek tallene')
+    expect(headings(render(scope3Href('kategori-15')))).not.toContain('Tjek tallene')
+  })
+})
