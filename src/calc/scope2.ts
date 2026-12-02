@@ -60,6 +60,9 @@ export type Scope2Line = {
   description?: string
 }
 
+/** A year calculated with an earlier year's published factor, because this year's is not out. */
+export type CarriedYear = { year: number; factor: Factor }
+
 export type Scope2LineResult = {
   line: Scope2Line
   share: number
@@ -83,6 +86,12 @@ export type Scope2LineResult = {
   marketT: number
   /** The market-based figure can't be calculated yet: its factor has no value */
   pendingMarket: boolean
+  /**
+   * Years the publisher has not reached yet, calculated with the series' last published year
+   * instead (docs/adr/0049). Never silent: the page says so, because the figure will change when
+   * the real declaration is published.
+   */
+  carriedYears: CarriedYear[]
   /** Deliberate difference from the original: a quantity or factor that isn't a number */
   invalid: boolean
   warning: string | null
@@ -118,6 +127,11 @@ export type Scope2Summary = {
   invalidCount: number
   /** kg CO2e/kWh across all electricity, location-based; 0 without electricity */
   averageGridFactor: number
+  /**
+   * Locations calculated with an earlier year's published grid mix, one entry per location and
+   * year. The page states these outright: the figures change when the declaration is published.
+   */
+  carried: { location: Location; year: number; factor: Factor }[]
 }
 
 const finiteOrZero = (n: number | null | undefined): number =>
@@ -140,19 +154,61 @@ export function gridFamilyFor(municipalityCode: string | null | undefined): stri
   return m ? areaGrid[m.priceArea] : NATIONAL_GRID
 }
 
+/** Which grid-mix series a line uses, and whether it is a year the publisher has not reached yet. */
+export type GridChoice = {
+  family: string
+  /** True when the series has no figure for this date and its last published year is used instead */
+  carried: boolean
+}
+
 /**
- * The grid-mix family to use for a line: the municipality's own (docs/adr/0031), else its price
- * area's (docs/adr/0012), else the national average. A series is used only for dates it covers;
- * outside them (e.g. years with no municipality or DK1/DK2 figure) the next one down is used,
- * never another year's value.
+ * The grid-mix series to use for a line: the municipality's own (docs/adr/0031), else its price
+ * area's (docs/adr/0012), else the national average.
+ *
+ * Energinet publishes the municipal declaration once a year, months into the following year. Until
+ * it lands, that municipality has no figure for the new year. Rather than drop to the price area —
+ * which changes a location's whole basis mid-year and reads as a silent correction — the series
+ * keeps its last published year and says so (docs/adr/0049). The caller must show that: a carried
+ * figure is a placeholder, and the real one replaces it when it is published.
  */
-export function gridFamilyOn(location: Location, factors: readonly Factor[], date: string): string {
+export function gridChoiceOn(location: Location, factors: readonly Factor[], date: string): GridChoice {
   const day = date.slice(0, 10)
+  const has = (family: string) => factors.some((f) => f.family === family)
   const covered = (family: string) => factors.some((f) => f.family === family && (!f.validFrom || f.validFrom <= day) && (!f.validTo || f.validTo >= day))
   const m = location.municipalityCode !== undefined ? municipality(location.municipalityCode) : null
   const candidates = m ? [municipalityGridFamily(m.code), areaGrid[m.priceArea]] : location.municipalityCode === undefined ? [location.gridFamily] : []
-  return candidates.find((family) => family !== NATIONAL_GRID && covered(family)) ?? NATIONAL_GRID
+  const own = candidates.filter((family) => family !== NATIONAL_GRID)
+  // Specificity decides first, not coverage: the municipality's own series is preferred even for a
+  // year it has not published yet, because it carries its last year forward. Otherwise a location
+  // would flip from its municipality to the price area in January and back in May, when the
+  // declaration lands. A series carries forward only into the year after its last — the publisher
+  // is late by months, not by a decade, and a series that stopped years ago has been discontinued,
+  // so it falls through to the next level as before.
+  const canCarry = (family: string) =>
+    has(family) && lastYear(factors, family) >= Number(day.slice(0, 4)) - CARRY_FORWARD_YEARS
+  for (const family of own) {
+    if (covered(family)) return { family, carried: false }
+    if (canCarry(family)) return { family, carried: true }
+  }
+  return { family: NATIONAL_GRID, carried: false }
 }
+
+/** How far a series may carry its last published year forward. */
+export const CARRY_FORWARD_YEARS = 1
+
+/** The latest year a series has a figure for, or -Infinity when it has none. */
+function lastYear(factors: readonly Factor[], family: string): number {
+  let last = Number.NEGATIVE_INFINITY
+  for (const f of factors) {
+    if (f.family !== family || !f.validTo) continue
+    last = Math.max(last, Number(f.validTo.slice(0, 4)))
+  }
+  return last
+}
+
+/** The series alone, for callers that do not report the carry-forward. */
+export const gridFamilyOn = (location: Location, factors: readonly Factor[], date: string): string =>
+  gridChoiceOn(location, factors, date).family
 
 export function marketFactorId(location: Location): string {
   return marketInstruments.find((m) => m.id === location.marketInstrument)!.factorId
@@ -174,12 +230,14 @@ export function scope2Line(
   let marketValue: number | null
   let locationParts: Scope2LineResult['locationParts']
   let marketParts: Scope2LineResult['marketParts']
+  let carriedYears: CarriedYear[] = []
   if (line.kind === 'electricity') {
     // The original looks the grid mix up by family; there's no factor with the family's id.
     // A bill spanning two years is split so each part uses its own year's grid mix, which can
     // come from a different series: the municipality's for 2025 and the price area's for 2026.
     const gridFamily = gridFamilyOn(location, factors, line.date)
-    const grid = gridSeries(location, factors, line)
+    const { series: grid, carried } = gridSeries(location, factors, line)
+    carriedYears = carried
     const quantity = finiteOrZero(line.kWh)
     locationParts = factorSegments(grid, grid[0]?.id, line, period).map(({ factor: member, share: part }) => {
       const factor = member && (factors.find((f) => f.id === member.id) ?? null)
@@ -230,6 +288,7 @@ export function scope2Line(
     locationFactor,
     locationValue,
     locationParts,
+    carriedYears,
     marketFactor,
     marketValue,
     locationT: locationParts.reduce((t, p) => t + p.t, 0),
@@ -245,16 +304,19 @@ export function scope2Line(
  * The grid mix for each calendar year a line touches, each from the series that year uses
  * (gridFamilyOn), as one family so factorSegments can split the line between them.
  */
-function gridSeries(location: Location, factors: readonly Factor[], line: Scope2Line): Factor[] {
+function gridSeries(location: Location, factors: readonly Factor[], line: Scope2Line): { series: Factor[]; carried: CarriedYear[] } {
   const from = Number(line.date.slice(0, 4))
   const to = Math.max(from, Number((line.dateTo || line.date).slice(0, 4)))
-  if (!Number.isInteger(from) || !Number.isInteger(to)) return []
+  if (!Number.isInteger(from) || !Number.isInteger(to)) return { series: [], carried: [] }
   const series: Factor[] = []
+  const carried: CarriedYear[] = []
   for (let y = from; y <= Math.min(to, from + 50); y++) {
-    const member = findFamilyMember(factors, gridFamilyOn(location, factors, `${y}-07-01`), `${y}-07-01`)
+    const choice = gridChoiceOn(location, factors, `${y}-07-01`)
+    const member = findFamilyMember(factors, choice.family, `${y}-07-01`)
     if (member && !series.some((f) => f.id === member.id)) series.push({ ...member, family: 'grid' })
+    if (choice.carried && member) carried.push({ year: y, factor: member })
   }
-  return series
+  return { series, carried }
 }
 
 function findFamilyMember(factors: readonly Factor[], family: string, date: string): Factor | null {
@@ -316,5 +378,11 @@ export function scope2Summary(
     pendingHeating: perLocation.some((l) => l.pendingHeating),
     invalidCount: results.filter((r) => r.invalid).length,
     averageGridFactor: electricityKWh > 0 ? (electricityLocationT * 1000) / electricityKWh : 0,
+    // One entry per location and year, however many lines carried that year's figure.
+    carried: perLocation.flatMap((l) => {
+      const years = new Map<number, Factor>()
+      for (const r of l.electricity) for (const c of r.carriedYears) years.set(c.year, c.factor)
+      return [...years].sort(([a], [b]) => a - b).map(([year, factor]) => ({ location: l.location, year, factor }))
+    }),
   }
 }

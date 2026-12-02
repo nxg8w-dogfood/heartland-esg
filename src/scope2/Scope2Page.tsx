@@ -73,11 +73,21 @@ export function Scope2Page({ period, factors, locations, setLocations, lines, se
       <section aria-labelledby="s2-totals">
         <h2 id="s2-totals" className="visually-hidden">Totaler</h2>
         <dl className="tiles" aria-live="polite">
-          <Tile label="Location-based i alt" value={summary.locationTotal} />
+          <Tile label="Location-based i alt" value={summary.locationTotal} note={summary.carried.length > 0 ? 'Foreløbig — se nedenfor' : undefined} />
           <Tile label="Market-based i alt" value={summary.marketTotal} accent note={summary.pendingMarket ? 'Ufuldstændig — se nedenfor' : undefined} />
           <Tile label="Elforbrug" value={summary.electricityKWh} unit="kWh" decimals={0} />
           <Tile label="Fjernvarme" value={summary.heatingKWh} unit="kWh" decimals={0} />
         </dl>
+        {summary.carried.length > 0 && (
+          <p className="warning">
+            <strong>Foreløbig location-based faktor.</strong> Energinets deklaration for{' '}
+            {[...new Set(summary.carried.map((c) => c.year))].join(' og ')} er ikke offentliggjort endnu, så{' '}
+            {summary.carried.length === 1 ? 'en lokation bruger' : `${formatNumber(summary.carried.length, 0)} lokationer bruger`}{' '}
+            sidste offentliggjorte år i stedet:{' '}
+            {summary.carried.map((c) => `${c.location.name || 'Uden navn'} ${c.year} → ${c.factor.name} ${c.factor.validTo?.slice(0, 4) ?? ''} (${formatFactor(c.factor.value ?? 0)} kg/kWh)`).join('; ')}.
+            Location-based totalen er derfor foreløbig og ændrer sig, når deklarationen udkommer.
+          </p>
+        )}
         {summary.pendingMarket && (
           <p className="warning">
             <strong>Market-based faktor afventer.</strong> En eller flere lokationer bruger
@@ -274,6 +284,11 @@ function LocationCard({
                     {r.locationParts.length > 1 && r.line.customFactor == null
                       ? <SplitFigure t={r.locationT} parts={r.locationParts} />
                       : <Figure t={r.locationT} value={r.locationValue} factor={r.locationFactor} custom={r.line.customFactor != null} />}
+                    {r.carriedYears.length > 0 && r.line.customFactor == null && (
+                      <span className="sub warning-text">
+                        Foreløbig: {r.carriedYears.map((c) => `${c.year} bruger ${c.factor.validTo?.slice(0, 4) ?? 'sidste år'}`).join(', ')}
+                      </span>
+                    )}
                   </td>
                   <td className="num">
                     {r.line.kind === 'heating'
