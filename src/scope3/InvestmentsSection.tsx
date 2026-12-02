@@ -5,6 +5,7 @@ import type { Factor } from '../data/factors'
 import type { Period } from '../calc/dates'
 import { appRates, type DkkRate } from '../calc/exchangeRates'
 import { importedBatches, type ImportedBatch } from '../calc/groupExport'
+import { cat15Href, cat15Tabs, type Cat15TabId } from './subpages'
 import { coverLabel, fitsInvestment, investmentResult, type Category15, type Investment, type InvestmentBasis, type InvestmentResult } from '../calc/investments'
 import { deflationNote, deflationWarning, noDeflation, type Deflation } from '../calc/spend'
 import { factorLabel } from '../factors/label'
@@ -33,12 +34,14 @@ type Props = {
   factors: readonly Factor[]
   /** Index regulation of spend factors, which applies to the EUR amounts here too */
   deflation?: Deflation
+  /** Which of kategori 15's tabs to show: the investments, or importing a holdings file */
+  tab?: Cat15TabId
 }
 
 /** A holding estimated with a factor that has none of any kind: what the bulk choice fills in. */
 const withoutFactor = (i: Investment) => i.basis !== 'CO2e' && !i.factorId && i.factorKgPerEUR === null
 
-export function InvestmentsSection({ cat15, investments, setInvestments, period, factors, deflation = noDeflation }: Props) {
+export function InvestmentsSection({ cat15, investments, setInvestments, period, factors, deflation = noDeflation, tab = 'investeringer' }: Props) {
   const defaultDate = period.end
   const id = useId()
   const options = factors
@@ -57,6 +60,8 @@ export function InvestmentsSection({ cat15, investments, setInvestments, period,
   // scattered through 80 cards. Off while sorting by emissions, where the order is the point.
   const [grouped, setGrouped] = useState(true)
   const groups = groupInvestments(shown, counted)
+  // Also the Import tab's count, so a past import is visible without opening the tab.
+  const batches = importedBatches(investments)
   const byStage = grouped && sort === 'list'
   const card = (result: InvestmentResult) => {
     const inv = result.investment
@@ -87,19 +92,45 @@ export function InvestmentsSection({ cat15, investments, setInvestments, period,
       {dialog}
       <div className="section-head">
         <h2 id={`${id}-heading`}>Kategori 15 — investeringer</h2>
-        <button type="button" onClick={() => setInvestments((is) => [...is, blank(defaultDate)])}>Ny investering</button>
+        {tab === 'investeringer' && (
+          <button type="button" onClick={() => setInvestments((is) => [...is, blank(defaultDate)])}>Ny investering</button>
+        )}
       </div>
-      <InvestmentsImport investments={investments} setInvestments={setInvestments} />
-      <ImportedList
-        investments={investments}
-        onDelete={async (batch) => {
-          const n = batch.ids.length
-          const what = `${formatNumber(n, 0)} ${n === 1 ? 'investering' : 'investeringer'} fra importen ${batch.periodLabel}`
-          const ids = new Set(batch.ids)
-          if (!(await confirm(`Slet ${what}? Det gælder også investeringer, importen opdaterede, og eventuelle ændringer du har lavet i dem.${andDocuments(ids, 'Deres')} Det kan ikke fortrydes.`, 'Slet import'))) return
-          setInvestments((is) => is.filter((i) => !ids.has(i.id)))
-        }}
-      />
+
+      <nav aria-label="Kategori 15" className="subnav">
+        <ul>
+          {cat15Tabs.map((t) => (
+            <li key={t.id}>
+              <a href={cat15Href(t.id)} aria-current={t.id === tab ? 'page' : undefined}>
+                {t.label}{t.id === 'import' && batches.length > 0 ? ` (${batches.length})` : ''}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {tab === 'import' && (
+        <>
+          <InvestmentsImport investments={investments} setInvestments={setInvestments} open />
+          <ImportedList
+            investments={investments}
+            onDelete={async (batch) => {
+              const n = batch.ids.length
+              const what = `${formatNumber(n, 0)} ${n === 1 ? 'investering' : 'investeringer'} fra importen ${batch.periodLabel}`
+              const ids = new Set(batch.ids)
+              if (!(await confirm(`Slet ${what}? Det gælder også investeringer, importen opdaterede, og eventuelle ændringer du har lavet i dem.${andDocuments(ids, 'Deres')} Det kan ikke fortrydes.`, 'Slet import'))) return
+              setInvestments((is) => is.filter((i) => !ids.has(i.id)))
+            }}
+          />
+          <p className="muted">
+            Importen opretter og opdaterer investeringer på fanen{' '}
+            <a href={cat15Href('investeringer')}>Investeringer</a>, hvor beløb, faktor og ejerandel rettes.
+          </p>
+        </>
+      )}
+
+      {tab === 'investeringer' && (
+      <>
       <BulkFactor
         count={investments.filter(withoutFactor).length}
         options={options}
@@ -192,6 +223,8 @@ export function InvestmentsSection({ cat15, investments, setInvestments, period,
             <span className="muted"> · {cat15.consolidatedCount === 1 ? '1 ejerandel' : `${cat15.consolidatedCount} ejerandele`} over 50 % er udeladt (konsolideret)</span>
           )}
         </p>
+      )}
+      </>
       )}
     </section>
   )

@@ -21,9 +21,11 @@ type Loaded = { fileName: string; export: GroupExport }
 
 const PREVIEW = 10
 
-export function InvestmentsImport({ investments, setInvestments }: {
+export function InvestmentsImport({ investments, setInvestments, open = false }: {
   investments: Investment[]
   setInvestments: Dispatch<SetStateAction<Investment[]>>
+  /** Unfolded from the start, for the tab that holds nothing else */
+  open?: boolean
 }) {
   const id = useId()
   const [files, setFiles] = useState<Loaded[]>([])
@@ -110,7 +112,9 @@ export function InvestmentsImport({ investments, setInvestments }: {
   }
 
   return (
-    <details className="import-details">
+    // Open on its own tab, where importing is the page's whole job; still a disclosure where it
+    // sits among other things, so it does not push them down the page.
+    <details className="import-details" open={open}>
       <summary>Importér fra koncernsystemet</summary>
       <p className="muted">
         Eksportér ét nøgletal ad gangen fra koncernsystemet — <strong>Ownership Percentage</strong>,{' '}

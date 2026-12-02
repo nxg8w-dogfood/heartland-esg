@@ -4,6 +4,7 @@ import { category15, type Investment } from '../calc/investments'
 import { appRates } from '../calc/exchangeRates'
 import { factors } from '../data/factors'
 import { InvestmentsSection } from './InvestmentsSection'
+import type { Cat15TabId } from './subpages'
 
 // Heartland's fiscal year; the holdings are dated on its last day, as the import dates them.
 const period = { start: '2025-08-01', end: '2026-07-31' }
@@ -14,9 +15,12 @@ const holding = (patch: Partial<Investment>): Investment => ({
   ...patch,
 })
 
-const render = (investments: Investment[]) => renderToStaticMarkup(
-  <InvestmentsSection cat15={category15(investments, appRates, period, factors)} investments={investments} setInvestments={() => {}} period={period} factors={factors} />,
+const render = (investments: Investment[], tab: Cat15TabId = 'investeringer') => renderToStaticMarkup(
+  <InvestmentsSection cat15={category15(investments, appRates, period, factors)} investments={investments} setInvestments={() => {}} period={period} factors={factors} tab={tab} />,
 )
+
+/** The Import tab, where the file chooser and the list of past imports now live. */
+const renderImport = (investments: Investment[]) => render(investments, 'import')
 // 1.000.000 EUR at the ECB's 7,4752 DKK per EUR on 31.07.2026, the holdings' date
 const onRevenue = (patch: Partial<Investment> = {}) => holding({ basis: 'Revenue', totalKgCO2e: null, revenueDKK: 7_475_200, ...patch })
 const onAmount = (patch: Partial<Investment> = {}) => holding({ basis: 'Investment', totalKgCO2e: null, investmentDKK: 7_475_200, ...patch })
@@ -103,14 +107,36 @@ describe('a holding on the investment amount', () => {
 })
 
 describe('Imported data', () => {
+  const imported = [holding({}), holding({ id: 'inv-2', company: 'Andet ApS' }), holding({ id: 'inv-3', dataSource: 'Årsrapport' })]
+
   it('lists each import with a button that deletes it', () => {
-    const html = render([holding({}), holding({ id: 'inv-2', company: 'Andet ApS' }), holding({ id: 'inv-3', dataSource: 'Årsrapport' })])
+    const html = renderImport(imported)
     expect(html).toContain('<strong>July 2026</strong> fra koncernsystemet · 2 investeringer')
     expect(html).toContain('Slet<span class="visually-hidden"> importen July 2026</span></button>')
   })
 
   it('is left out when nothing was imported', () => {
-    expect(render([holding({ dataSource: 'Årsrapport' })])).not.toContain('Importerede data')
+    expect(renderImport([holding({ dataSource: 'Årsrapport' })])).not.toContain('Importerede data')
+  })
+
+  it('sits on the Import tab, not above the investments', () => {
+    // The whole point of the tab: the file chooser and the past imports no longer push the
+    // investment cards down the page.
+    const investments = render(imported)
+    expect(investments).not.toContain('Importerede data')
+    expect(investments).not.toContain('Importér fra koncernsystemet')
+    expect(renderImport(imported)).toContain('<summary>Importér fra koncernsystemet</summary>')
+  })
+
+  it('counts the imports on the tab, so a past import shows without opening it', () => {
+    expect(render(imported)).toContain('Import (1)')
+    expect(render([holding({ dataSource: 'Årsrapport' })])).toContain('>Import</a>')
+  })
+
+  it('shows the investments and the New investment button only on their own tab', () => {
+    expect(render(imported)).toContain('Ny investering')
+    expect(renderImport(imported)).not.toContain('Ny investering')
+    expect(renderImport(imported)).not.toContain('investment-details')
   })
 })
 
