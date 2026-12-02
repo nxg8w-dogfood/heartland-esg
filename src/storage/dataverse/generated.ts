@@ -2,6 +2,7 @@
 // tables (src/generated). Loaded only when the app runs inside Power Apps.
 
 import { Hlesg_ejerandelsService } from '../../generated/services/Hlesg_ejerandelsService'
+import { Hlesg_faktoraarsService } from '../../generated/services/Hlesg_faktoraarsService'
 import { Hlesg_faktorkildesService } from '../../generated/services/Hlesg_faktorkildesService'
 import { Hlesg_importsService } from '../../generated/services/Hlesg_importsService'
 import { Hlesg_indekspunktsService } from '../../generated/services/Hlesg_indekspunktsService'
@@ -44,6 +45,7 @@ const services = {
   hlesg_pendling: Hlesg_pendlingsService,
   hlesg_investering: Hlesg_investeringsService,
   hlesg_faktorkilde: Hlesg_faktorkildesService,
+  hlesg_faktoraar: Hlesg_faktoraarsService,
   hlesg_relevans: Hlesg_relevansesService,
   hlesg_indekspunkt: Hlesg_indekspunktsService,
   hlesg_prisaar: Hlesg_prisaarsService,

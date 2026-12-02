@@ -127,6 +127,21 @@ node scripts/exchange-rates.ts
 A line dated after the table's last day uses the fixed rate in `src/data/currencies.ts` and says
 so; a currency with no fixed rate (GBP, USD, NOK) is left pending until the table is updated.
 
+### A declaration is published before the app has the year
+
+Energinet and the grid companies publish their declarations months into the following year, so a
+series often has no figure for the running year. Until it does, the series carries its last
+published year forward and says so on every screen that shows the figure (ADR 0049).
+
+When the declaration lands, add the year under **Faktorer → Tilføjede år**: the series, the year,
+the value in the series' unit, and where the figure comes from. It joins the family as that year,
+every location on the series uses it at once, and the provisional banners stop (ADR 0052). A year
+the built-in table already publishes cannot be overwritten there — change a single factor's value
+under **Indbygget tabel** instead.
+
+Shipping the year in `src/data/` is still the right place once a figure is public; adding it in the
+app is what closes a period without waiting for a release.
+
 ### Update the Net Price Index
 
 Spend factors are index-regulated from their factor year (EXIOBASE: 2021, ADR 0033) to each
@@ -251,7 +266,7 @@ You need the System Administrator role in the environment.
 | --- | --- |
 | `src/calc/` | Emission calculations as plain TypeScript, with tests next to them. No UI, no Power Platform dependencies. |
 | `src/data/factors.ts` | The emission factor table, copied value for value from the original app, plus the DK1/DK2 electricity factors (ADR 0012). `municipalities.ts` maps each municipality to its price area. |
-| `src/scope1/`, `src/scope2/`, `src/scope3/`, `src/factors/` | The Scope 1, 2 and 3 screens, and the factor table. |
+| `src/scope1/`, `src/scope2/`, `src/scope3/`, `src/factors/` | The Scope 1, 2 and 3 screens, and the factor table, including the years a company adds to a series itself (ADR 0052). |
 | `src/utility/` | Fetching monthly electricity (Eloverblik) and district-heating (Varmeoverblik) consumption, called from the Scope 2 screen (ADR 0011), and creating locations from fetched meters (ADR 0012). |
 | `src/ledger/` | The Kontoplan screen: importing ledger postings (CSV or XLSX, see ADR 0004) and tagging them by rules (`RulesSection.tsx` shows and edits the exceptions and posting rules), and the postings section the Scope 3 category pages show. |
 | `src/calc/importFile.ts` | Reading a picked CSV or XLSX file as cells, shared by the ledger import and the group export import (ADR 0004, 0017). `groupExport.ts` reads the consolidation system's layout. |

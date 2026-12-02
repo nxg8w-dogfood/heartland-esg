@@ -85,6 +85,13 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "hlesg_faktoraars": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "hlesg_faktoraarid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "hlesg_faktorkildes": {
     "tableId": "",
     "version": "",

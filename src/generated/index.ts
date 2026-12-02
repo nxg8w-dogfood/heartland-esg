@@ -6,6 +6,7 @@
 // Models
 export * as CommonModels from './models/CommonModels';
 export * as Hlesg_ejerandelsModel from './models/Hlesg_ejerandelsModel';
+export * as Hlesg_faktoraarsModel from './models/Hlesg_faktoraarsModel';
 export * as Hlesg_faktorkildesModel from './models/Hlesg_faktorkildesModel';
 export * as Hlesg_importsModel from './models/Hlesg_importsModel';
 export * as Hlesg_indekspunktsModel from './models/Hlesg_indekspunktsModel';
@@ -27,6 +28,7 @@ export * as MotorAPIModel from './models/MotorAPIModel';
 
 // Services
 export * from './services/Hlesg_ejerandelsService';
+export * from './services/Hlesg_faktoraarsService';
 export * from './services/Hlesg_faktorkildesService';
 export * from './services/Hlesg_importsService';
 export * from './services/Hlesg_indekspunktsService';

@@ -1,5 +1,6 @@
 import { useCallback, useId, useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
 import { applyFactorSources } from '../calc/factorSources'
+import { withAddedYears } from '../calc/factorYears'
 import {
   dataYears, factorSourceDifferences, groupSummary, locationTotal, marketTotal, yearOverYear, type Totals,
 } from '../calc/groupSummary'
@@ -24,9 +25,13 @@ export function GroupPage({ group, setGroup, period }: Props) {
   const groupNameId = useId()
   const [newName, setNewName] = useState('')
 
-  // Each company is calculated with its own factor sources.
+  // Each company is calculated with its own factor sources and its own added years (ADR 0052),
+  // so one company's entry never reaches another's figures.
   const factorsById = useMemo(
-    () => new Map(group.companies.map((c) => [c.id, applyFactorSources(baseFactors, c.account.factorSources, factorPublications)])),
+    () => new Map(group.companies.map((c) => [
+      c.id,
+      withAddedYears(applyFactorSources(baseFactors, c.account.factorSources, factorPublications), c.account.addedFactorYears),
+    ])),
     [group.companies],
   )
   const factorsFor = useCallback((c: Company) => factorsById.get(c.id) ?? baseFactors, [factorsById])

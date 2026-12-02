@@ -1,11 +1,13 @@
 /**
- * Faktorer's own pages: the emission factors, the index regulation of spend factors, and the
- * built-in factor table, where a factor without a value can be given one. Each has an address under `#/faktorer/`, like Scope 1's.
+ * Faktorer's own pages: the emission factors, the index regulation of spend factors, the
+ * built-in factor table, where a factor without a value can be given one, and the years the
+ * company has added to a series itself (ADR 0052). Each has an address under `#/faktorer/`, like Scope 1's.
  */
 export const factorsSubpages = [
   { id: 'faktorer', label: 'Emissionsfaktorer' },
   { id: 'indeksregulering', label: 'Indeksregulering' },
   { id: 'indbygget', label: 'Indbygget tabel' },
+  { id: 'tilfoejede-aar', label: 'Tilføjede år' },
 ] as const
 
 export type FactorsSubpageId = (typeof factorsSubpages)[number]['id']

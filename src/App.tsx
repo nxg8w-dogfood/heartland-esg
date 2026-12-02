@@ -10,12 +10,14 @@ import type { Location, Scope2Line } from './calc/scope2'
 import type { Category3Params } from './calc/scope3'
 import { resolveScope1Lines, type Vehicle } from './calc/vehicles'
 import { applyFactorSources, type FactorSourceChoice, type FactorSources } from './calc/factorSources'
+import { withAddedYears, type AddedFactorYear } from './calc/factorYears'
 import { factorPublications } from './data/factorPublications'
 import { factors as baseFactors } from './data/factors'
 import { FactorsHeader } from './factors/FactorsHeader'
 import { FactorsPage } from './factors/FactorsPage'
 import { IndexRegulationPage } from './factors/IndexRegulationPage'
 import { BuiltinTablePage } from './factors/BuiltinTablePage'
+import { AddedYearsPage } from './factors/AddedYearsPage'
 import { factorsSubpageFromHash, type FactorsSubpageId } from './factors/subpages'
 import { GroupPage } from './group/GroupPage'
 import { CompanyOverviewPage } from './overview/CompanyOverviewPage'
@@ -250,13 +252,19 @@ function Workspace({ page, period, scope1Subpage, scope3Subpage, cat15Tab, facto
   const [deflation, setDeflation] = useState<Deflation>(initial.deflation)
   const [ledger, setLedger] = useState<LedgerState>(initial.ledger)
   const [ppas, setPpas] = useState<Ppa[]>(initial.ppas)
+  const [addedFactorYears, setAddedFactorYears] = useState<AddedFactorYear[]>(initial.addedFactorYears)
 
-  const factors = useMemo(() => applyFactorSources(baseFactors, factorSources, factorPublications), [factorSources])
+  // The chosen sources first, then the years the company added by hand, so an added year joins a
+  // family whose other members already carry their chosen values (ADR 0052).
+  const factors = useMemo(
+    () => withAddedYears(applyFactorSources(baseFactors, factorSources, factorPublications), addedFactorYears),
+    [factorSources, addedFactorYears],
+  )
 
   const account: AccountData = useMemo(() => ({
-    version: ACCOUNT_VERSION, periods, vehicles, scope1Lines, locations, scope2Lines, ppas, factorSources, relevance, category3Params,
+    version: ACCOUNT_VERSION, periods, vehicles, scope1Lines, locations, scope2Lines, ppas, factorSources, addedFactorYears, relevance, category3Params,
     cat1Lines, cat4Lines, cat4SpendLines, cat5Lines, cat6Lines, surveys, investments, deflation, ledger,
-  }), [periods, vehicles, scope1Lines, locations, scope2Lines, ppas, factorSources, relevance, category3Params, cat1Lines, cat4Lines, cat4SpendLines, cat5Lines, cat6Lines, surveys, investments, deflation, ledger])
+  }), [periods, vehicles, scope1Lines, locations, scope2Lines, ppas, factorSources, addedFactorYears, relevance, category3Params, cat1Lines, cat4Lines, cat4SpendLines, cat5Lines, cat6Lines, surveys, investments, deflation, ledger])
 
   // Each part keeps its reference until changed, so comparing parts with what was last reported
   // is exact and cheap, and it holds even when React runs the effect twice in development.
@@ -339,6 +347,13 @@ function Workspace({ page, period, scope1Subpage, scope3Subpage, cat15Tab, facto
           )}
           {factorsSubpage === 'indeksregulering' && <IndexRegulationPage deflation={deflation} setDeflation={setDeflation} factors={factors} period={period} />}
           {factorsSubpage === 'indbygget' && <BuiltinTablePage base={baseFactors} factors={factors} sources={factorSources} onChoose={chooseFactorSource} />}
+          {factorsSubpage === 'tilfoejede-aar' && (
+            <AddedYearsPage
+              factors={applyFactorSources(baseFactors, factorSources, factorPublications)}
+              added={addedFactorYears}
+              setAdded={setAddedFactorYears}
+            />
+          )}
         </>
       )}
     </>
