@@ -12,7 +12,7 @@ import { municipalityGridFamily } from '../data/municipalityGridFactors'
 import { periodShare, type Period } from './dates'
 import { factorSegments } from './factorSegments'
 import { findFactor } from './findFactor'
-import { noCoverage, type Coverage } from './ppa'
+import { noCoverage, ppaCoverage, type Coverage, type Ppa } from './ppa'
 
 export const marketInstruments = [
   { id: 'ppa', label: 'PPA', factorId: 'f-s2-el-ppa' },
@@ -115,6 +115,8 @@ export type LocationSummary = {
   pendingMarket: boolean
   /** A heating line's factor has no value. The original shows this per line only. */
   pendingHeating: boolean
+  /** What the location's power purchase agreements cover in the period (ADR 0048) */
+  coverage: Coverage
 }
 
 export type Scope2Summary = {
@@ -348,11 +350,20 @@ export function scope2Summary(
   lines: readonly Scope2Line[],
   factors: readonly Factor[],
   period: Period,
+  ppas: readonly Ppa[] = [],
 ): Scope2Summary {
   const inPeriod = lines.filter((l) => periodShare(l, period) > 0)
   const perLocation = locations.map((location): LocationSummary => {
     const own = inPeriod.filter((l) => l.locationId === location.id)
-    const electricity = own.filter((l) => l.kind === 'electricity').map((l) => scope2Line(l, location, factors, period))
+    const ownElectricity = own.filter((l) => l.kind === 'electricity')
+    // An agreement covers a quantity of the location's electricity in the period, so the cover is
+    // worked out once for the location and then applies as a share of each of its lines.
+    const electricityKWh = ownElectricity.reduce(
+      (t, l) => t + finiteOrZero(l.kWh) * periodShare(l, period),
+      0,
+    )
+    const coverage = ppaCoverage(ppas.filter((a) => a.locationId === location.id), period, electricityKWh)
+    const electricity = ownElectricity.map((l) => scope2Line(l, location, factors, period, coverage))
     const heating = own.filter((l) => l.kind === 'heating').map((l) => scope2Line(l, location, factors, period))
     const sum = (rs: Scope2LineResult[], key: 'kWh' | 'locationT' | 'marketT') => rs.reduce((t, r) => t + r[key], 0)
     const electricityLocationT = sum(electricity, 'locationT')
@@ -369,6 +380,7 @@ export function scope2Summary(
       heatingT,
       locationTotal: electricityLocationT + heatingT,
       marketTotal: electricityMarketT + heatingT,
+      coverage,
       // Faithful to the original: only electricity lines mark a location's market figure as pending.
       pendingMarket: electricity.some((r) => r.pendingMarket),
       pendingHeating: heating.some((r) => r.pendingMarket),

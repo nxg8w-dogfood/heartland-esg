@@ -375,6 +375,38 @@ export const tables: readonly Table[] = [
     ],
   },
   {
+    name: n('ppa'),
+    label: 'PPA',
+    pluralLabel: 'PPA\u2019er',
+    description: 'En power purchase agreement, der d\u00e6kker en m\u00e6ngde el p\u00e5 en lokation. T\u00e6ller kun market-based (ADR 0048).',
+    primary: { name: n('navn'), label: 'Navn', maxLength: 200, required: false },
+    columns: [
+      company,
+      { kind: 'lookup', name: n('lokationid'), label: 'Lokation', target: n('lokation'), required: true, onDelete: 'Restrict' },
+      date('fra', 'Fra', true),
+      date('til', 'Til', true),
+      decimal('daekketkwh', 'D\u00e6kket (kWh)'),
+      decimal('ppafaktor', 'Faktor (kg CO2e/kWh)', 'Nul for en PPA med annullerede certifikater; ellers fra kontrakten.'),
+      text('ppakilde', 'Kilde', 400, 'Hvor tallet kommer fra: kontrakten, annulleringsopg\u00f8relsen.'),
+    ],
+  },
+  {
+    name: n('ppadokument'),
+    label: 'PPA-dokument',
+    pluralLabel: 'PPA-dokumenter',
+    description: 'Dokumentation for en PPA, fx kontrakten eller annulleringsopg\u00f8relsen (ADR 0048).',
+    primary: { name: n('navn'), label: 'Filnavn', maxLength: 260, required: false },
+    separate: true,
+    // Belongs to its PPA, which belongs to the company: one parental relationship per table, so a
+    // PPA's documents need their own table like lines' and surveys' do.
+    columns: [
+      { kind: 'lookup', name: n('ppaid'), label: 'PPA', target: n('ppa'), required: true, onDelete: 'Cascade' },
+      { kind: 'file', name: n('fil'), label: 'Fil', maxSizeKB: FILE_MAX_KB },
+      { kind: 'integer', name: n('stoerrelse'), label: 'St\u00f8rrelse (bytes)', min: 0, max: 2_147_483_647 },
+      text('filtype', 'Filtype', 200),
+    ],
+  },
+  {
     name: n('dokument'),
     label: 'Dokument',
     pluralLabel: 'Dokumenter',
@@ -472,6 +504,7 @@ export const accountStorage: Record<keyof AccountData, { table: string; note?: s
   cat6Lines: { table: n('linje') },
   surveys: { table: n('pendling') },
   investments: { table: n('investering') },
+  ppas: { table: n('ppa'), note: 'documents in hlesg_ppadokument' },
   deflation: { table: n('klimaregnskab'), note: 'active and series on the account; values in hlesg_indekspunkt, base years in hlesg_prisaar' },
   ledger: { table: n('postering'), note: 'with hlesg_import and hlesg_regel' },
 }
