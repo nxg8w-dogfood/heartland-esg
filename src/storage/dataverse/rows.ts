@@ -108,7 +108,7 @@ export function toRows(group: GroupData): Rows {
       })
     }
     for (const i of a.investments) put(c('investering'), i.id, investmentRow(id, i))
-    for (const a2 of a.ppas) put(c('ppa'), a2.id, ppaRow(id, a2))
+    for (const ppa of a.ppas) put(c('ppa'), ppa.id, ppaRow(id, ppa))
     for (const [factorId, choice] of Object.entries(a.factorSources)) {
       if (choice.kind === 'builtin') continue
       put(c('faktorkilde'), naturalKey(id, factorId), factorSourceRow(id, factorId, choice))
