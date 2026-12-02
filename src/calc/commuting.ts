@@ -5,6 +5,10 @@
 //   km per year = one-way km × 2 × office days per week × work weeks per year
 //                 × (mode's respondents ÷ all respondents) × employees
 //
+// The one-way km and the office days are averages for one person who answered for that mode,
+// never sums over the answers: they are multiplied by a head count, so a sum would multiply the
+// mode's commuting by the number of respondents.
+//
 // Each survey stands for the calendar year it's dated in, and counts for the days of the
 // reporting period that fall in that year, as a share of that year's days. A full year counts
 // exactly once; a July–June period takes half of each year's survey. This deliberately
@@ -32,8 +36,9 @@ export type CommutingModeId = (typeof commutingModes)[number]['id']
 
 export type ModeAnswers = {
   respondents: number | null
-  /** Average one-way distance */
+  /** Average one-way distance for one person who answered for this mode */
   distanceKm: number | null
+  /** Average office days a week for one person who answered for this mode */
   officeDaysPerWeek: number | null
   /** One of the mode's alternatives, replacing its default factor */
   factorId?: string | null
