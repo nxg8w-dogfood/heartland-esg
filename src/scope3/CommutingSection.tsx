@@ -137,6 +137,14 @@ function SurveyCard({ result, counted, factors, onChange, onModeChange, onDelete
           tæller ikke med. Tallene herunder viser kun hele året.
         </p>
       )}
+      {result.unansweredRespondents > 0 && (
+        <p className="warning">
+          {formatNumber(result.unansweredRespondents, 0)} af {formatNumber(result.totalRespondents, 0)} besvarelser
+          ({formatNumber(result.unansweredShare * 100, 0)} %) hører til et transportmiddel uden afstand eller
+          kontordage, så de giver 0 km og mangler i totalen:{' '}
+          {result.modes.filter((m) => m.unanswered).map((m) => m.mode.label).join(', ')}.
+        </p>
+      )}
       {!survey.employees && <p className="warning">Angiv antal medarbejdere — ellers kan besvarelserne ikke skaleres op.</p>}
 
       <div className="table-wrap">

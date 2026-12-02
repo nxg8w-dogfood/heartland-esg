@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { factors } from '../data/factors'
-import { category7, commutingModes, surveyResult, type Survey } from './commuting'
+import { category7, commutingModes, surveyResult, type ModeAnswers, type Survey } from './commuting'
 import { periodYearsList, yearShare } from './dates'
 
 const year2025 = { start: '2025-01-01', end: '2025-12-31' }
@@ -191,12 +191,13 @@ describe('office days a week cannot exceed the week', () => {
     expect(m.warning).toContain('En uge har 7 dage')
   })
 
-  it('accepts every answer a week allows, including none and a part day', () => {
-    for (const days of [0, 2.5, 7]) {
-      const m = mode(days)
-      expect(m.invalid, String(days)).toBe(false)
-      expect(m.warning, String(days)).toBeNull()
-    }
+  it('accepts every answer a week allows, including a part day', () => {
+    for (const days of [0, 2.5, 7]) expect(mode(days).invalid, String(days)).toBe(false)
+    for (const days of [2.5, 7]) expect(mode(days).warning, String(days)).toBeNull()
+    // Zero office days is a possible answer, but five people who never come in contribute no
+    // kilometres, so it is reported as an unanswered mode rather than as an impossible one.
+    expect(mode(0).unanswered).toBe(true)
+    expect(mode(0).warning).toContain('Kontordage pr. uge mangler')
     // 81,6 km each way, twice a day, 5 days, 46 weeks, 6 employees, all of them in this mode.
     expect(mode(5).kmPerYear).toBeCloseTo(81.6 * 2 * 5 * 46 * 6, 6)
   })
@@ -209,5 +210,63 @@ describe('office days a week cannot exceed the week', () => {
     const m = mode(null)
     expect(m.invalid).toBe(false)
     expect(m.kmPerYear).toBe(0)
+  })
+})
+
+describe('a mode with replies but no kilometres', () => {
+  // The real survey on dev: 32 employees, 32 replies, 46 work weeks. Elbil holds 26 of the
+  // replies with no distance, so its row reads 0 km and the total (from the other two) looks
+  // finished while four fifths of the commuting is missing from it.
+  const asOnDev = (elbil: Partial<ModeAnswers>): Survey => ({
+    id: 's1', label: 'Pendlingsundersøgelse', date: '2025-08-01', employees: 32, responses: 32, workWeeksPerYear: 46,
+    modes: {
+      'k7-diesel': { respondents: 3, distanceKm: 81.6, officeDaysPerWeek: 5 },
+      'k7-benzin': { respondents: 3, distanceKm: 81.6, officeDaysPerWeek: 5 },
+      'k7-el': { respondents: 26, distanceKm: null, officeDaysPerWeek: null, ...elbil },
+    },
+  })
+  const run = (elbil: Partial<ModeAnswers> = {}) =>
+    surveyResult(asOnDev(elbil), factors, { start: '2025-08-01', end: '2026-07-31' })
+  const el = (r: ReturnType<typeof run>) => r.modes.find((m) => m.mode.id === 'k7-el')!
+
+  it('flags the mode, which pending never did', () => {
+    const m = el(run())
+    // It has a factor and no km, so neither existing flag fires.
+    expect(m.factorValue).not.toBeNull()
+    expect(m.kmPerYear).toBe(0)
+    expect(m.pending).toBe(false)
+    expect(m.invalid).toBe(false)
+    expect(m.unanswered).toBe(true)
+  })
+
+  it('names which box is empty', () => {
+    expect(el(run()).warning).toContain('Afstand én vej og kontordage pr. uge mangler')
+    expect(el(run({ officeDaysPerWeek: 5 })).warning).toContain('Afstand én vej mangler')
+    expect(el(run({ distanceKm: 40 })).warning).toContain('Kontordage pr. uge mangler')
+  })
+
+  it('reports the share of replies, which is what tells a problem from a rounding error', () => {
+    const r = run()
+    expect(r.unansweredRespondents).toBe(26)
+    expect(r.unansweredShare).toBeCloseTo(26 / 32, 10)
+  })
+
+  it('says nothing once the mode is answered', () => {
+    const r = run({ distanceKm: 40, officeDaysPerWeek: 3 })
+    expect(el(r).unanswered).toBe(false)
+    expect(el(r).warning).toBeNull()
+    expect(r.unansweredRespondents).toBe(0)
+  })
+
+  it('leaves a mode nobody answered for alone', () => {
+    // No replies, no distance: nothing is missing, that mode simply is not used.
+    expect(run().modes.find((m) => m.mode.id === 'k7-bus')!.unanswered).toBe(false)
+  })
+
+  it('does not double up with the impossible-office-days warning', () => {
+    const m = el(run({ distanceKm: 40, officeDaysPerWeek: 18 }))
+    expect(m.invalid).toBe(true)
+    expect(m.unanswered).toBe(false)
+    expect(m.warning).toContain('En uge har 7 dage')
   })
 })
