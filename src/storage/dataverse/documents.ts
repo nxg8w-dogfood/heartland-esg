@@ -20,6 +20,7 @@ export const documentTables: Record<DocumentKind, { table: string; lookup: strin
   investment: { table: 'hlesg_dokument', lookup: 'hlesg_investeringid', parent: 'hlesg_investering' },
   line: { table: 'hlesg_linjedokument', lookup: 'hlesg_linjeid', parent: 'hlesg_linje' },
   survey: { table: 'hlesg_pendlingsdokument', lookup: 'hlesg_pendlingid', parent: 'hlesg_pendling' },
+  ppa: { table: 'hlesg_ppadokument', lookup: 'hlesg_ppaid', parent: 'hlesg_ppa' },
 }
 const FILE = 'hlesg_fil'
 
@@ -93,5 +94,10 @@ export function dataverseDocuments(kind: DocumentKind, client: Client = getClien
 
 /** Every kind's store, sharing one client */
 export function dataverseDocumentStores(client: Client = getClient(dataSourcesInfo)): DocumentStores {
-  return { investment: dataverseDocuments('investment', client), line: dataverseDocuments('line', client), survey: dataverseDocuments('survey', client) }
+  return {
+    investment: dataverseDocuments('investment', client),
+    line: dataverseDocuments('line', client),
+    survey: dataverseDocuments('survey', client),
+    ppa: dataverseDocuments('ppa', client),
+  }
 }

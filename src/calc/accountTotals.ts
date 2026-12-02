@@ -47,7 +47,7 @@ export function accountDetails(account: AccountData, factors: readonly Factor[],
   // The same lines as on the Scope 1 and Scope 3 pages: a line in km gets its litres from the car.
   const s1 = scope1Summary(account.scope1Lines, factors, period, account.vehicles)
   const scope1Litres = resolveScope1Lines(account.scope1Lines, account.vehicles)
-  const s2 = scope2Summary(account.locations, account.scope2Lines, factors, period)
+  const s2 = scope2Summary(account.locations, account.scope2Lines, factors, period, account.ppas)
   const classified = classifyLedger(account.ledger)
   const fromLedger = (nr: number) => ledgerSpend(ledgerSpendLines(classified, nr), factors, appRates, account.deflation, period)
   const cat1 = category1(account.cat1Lines, factors, appRates, account.deflation, period, ledgerSpendLines(classified, 1))

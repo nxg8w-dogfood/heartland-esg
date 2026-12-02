@@ -6,8 +6,8 @@ import { FILE_MAX_KB } from '../dataverse/schema'
 
 import { createContext, useContext, useEffect, useState } from 'react'
 
-/** What a document belongs to: a holding, a line, or a commuting survey */
-export type DocumentKind = 'investment' | 'line' | 'survey'
+/** What a document belongs to: a holding, a line, a commuting survey, or a PPA */
+export type DocumentKind = 'investment' | 'line' | 'survey' | 'ppa'
 
 export type StoredDocument = {
   id: string

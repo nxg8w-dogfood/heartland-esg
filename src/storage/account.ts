@@ -10,6 +10,7 @@ import type { Investment } from '../calc/investments'
 import { scope1Groups, type Scope1Line } from '../calc/scope1'
 import type { Vehicle } from '../calc/vehicles'
 import { NATIONAL_GRID, type Location, type Scope2Line } from '../calc/scope2'
+import type { Ppa } from '../calc/ppa'
 import { municipality } from '../data/municipalities'
 import { category1Groups, category4Groups, category4SpendGroups, category5Groups, category6Groups, defaultCategory3Params, type Category3Params } from '../calc/scope3'
 import { noDeflation, type Deflation, type SpendLine } from '../calc/spend'
@@ -38,6 +39,8 @@ export type AccountData = {
   scope1Lines: Scope1Line[]
   locations: Location[]
   scope2Lines: Scope2Line[]
+  /** Power purchase agreements per location; market-based only (ADR 0048) */
+  ppas: Ppa[]
   /** Where each factor's value comes from, by factor id; missing means the built-in table */
   factorSources: FactorSources
   relevance: Relevance
@@ -62,6 +65,7 @@ export function emptyAccount(): AccountData {
     vehicles: [],
     scope1Lines: [],
     locations: [defaultLocation()],
+    ppas: [],
     scope2Lines: [],
     factorSources: {},
     relevance: defaultRelevance(),
@@ -181,6 +185,17 @@ export function parseAccount(input: unknown): LoadResult {
       .map((l) => (l.vehicleId && !vehicleIds.has(l.vehicleId) ? { ...l, vehicleId: null } : l)),
     locations,
     scope2Lines: list(input.scope2Lines, (l) => typeof l.locationId === 'string' && locationIds.has(l.locationId)),
+    // An agreement whose location is gone is dropped, like a line's: it covers nothing.
+    ppas: list<Ppa>(input.ppas, (a) =>
+      typeof a.locationId === 'string' && locationIds.has(a.locationId) &&
+      isIsoDate(a.from) && isIsoDate(a.to) && String(a.to) >= String(a.from))
+      .map((a) => ({
+        ...a,
+        name: typeof a.name === 'string' ? a.name : '',
+        coveredKWh: typeof a.coveredKWh === 'number' && Number.isFinite(a.coveredKWh) ? a.coveredKWh : null,
+        factorValue: typeof a.factorValue === 'number' && Number.isFinite(a.factorValue) ? a.factorValue : null,
+        reference: typeof a.reference === 'string' ? a.reference : '',
+      })),
     factorSources,
     relevance: isObject(input.relevance) ? { ...base.relevance, ...(input.relevance as Relevance) } : base.relevance,
     category3Params: isObject(input.category3Params) && typeof input.category3Params.gridLoss === 'number' && typeof input.category3Params.wttRatio === 'number'

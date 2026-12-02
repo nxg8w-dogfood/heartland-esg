@@ -148,7 +148,8 @@ describe('data sources', () => {
   it('keep separate tables out of the group store', () => {
     expect(tables.find((t) => t.name === 'hlesg_dokument')?.separate).toBe(true)
     expect(storedTables.map((t) => t.name)).not.toContain('hlesg_dokument')
-    for (const t of ['hlesg_linjedokument', 'hlesg_pendlingsdokument']) expect(storedTables.map((x) => x.name)).not.toContain(t)
-    expect(storedTables.length).toBe(tables.length - 3)
+    for (const t of ['hlesg_linjedokument', 'hlesg_pendlingsdokument', 'hlesg_ppadokument']) expect(storedTables.map((x) => x.name)).not.toContain(t)
+    // Counted, not a fixed number, so a new separate table does not have to be remembered here.
+    expect(storedTables.length).toBe(tables.length - tables.filter((t) => t.separate).length)
   })
 })

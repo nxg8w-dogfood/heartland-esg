@@ -27,6 +27,47 @@ const line = (overrides: Partial<Scope2Line> = {}): Scope2Line => ({
 const withValues = (values: Record<string, number>): Factor[] =>
   factors.map((f) => (f.id in values ? { ...f, value: values[f.id] } : f))
 
+describe('a power purchase agreement (market-based only)', () => {
+  const year2025 = { start: '2025-01-01', end: '2025-12-31' }
+  const residual = withValues({ 'f-s2-el-residual-2025': 0.34807 })
+  const cover = (share: number, factorValue: number | null = 0) =>
+    ({ share, coveredKWh: 100_000 * share, factorValue, ppas: [], capped: false })
+
+  it('leaves location-based alone — that reports the physical grid', () => {
+    const without = scope2Line(line(), location(), residual, year2025)
+    const with2of3 = scope2Line(line(), location(), residual, year2025, cover(2 / 3))
+    expect(with2of3.locationT).toBeCloseTo(without.locationT, 10)
+  })
+
+  it('charges the uncovered share to the residual mix, not zero', () => {
+    // 100 MWh, two thirds covered at 0: the other third still carries 0,34807.
+    const r = scope2Line(line(), location(), residual, year2025, cover(2 / 3))
+    expect(r.ppaKWh).toBeCloseTo(66_666.67, 1)
+    expect(r.ppaT).toBe(0)
+    expect(r.marketT).toBeCloseTo((100_000 / 3) * 0.34807 / 1000, 8)
+    // The reported factor is the blend over the whole line, so the column still adds up.
+    expect(r.marketValue).toBeCloseTo(0.34807 / 3, 8)
+  })
+
+  it('zeroes market-based only when the agreement covers everything', () => {
+    const r = scope2Line(line(), location(), residual, year2025, cover(1))
+    expect(r.marketT).toBe(0)
+    expect(r.marketValue).toBe(0)
+  })
+
+  it('uses the agreement\'s own factor when it is not zero', () => {
+    const r = scope2Line(line(), location(), residual, year2025, cover(1, 0.04))
+    expect(r.marketT).toBeCloseTo(100_000 * 0.04 / 1000, 8)
+  })
+
+  it('waits instead of counting when the agreement has no factor', () => {
+    const r = scope2Line(line(), location(), residual, year2025, cover(0.5, null))
+    expect(r.marketValue).toBeNull()
+    expect(r.pendingMarket).toBe(true)
+    expect(r.marketT).toBe(0)
+  })
+})
+
 // Expected values were checked against the original app's own calculation.
 describe('electricity, location-based', () => {
   it('uses the Danish grid mix for the line year', () => {

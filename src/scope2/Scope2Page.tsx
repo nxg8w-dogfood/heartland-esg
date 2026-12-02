@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
+import { useId, useMemo, useState, type ReactNode, type Dispatch, type FormEvent, type SetStateAction } from 'react'
 import type { Factor } from '../data/factors'
 import type { Period } from '../calc/dates'
 import { parseNumber } from '../calc/parseNumber'
@@ -23,6 +23,8 @@ import { Tile } from '../ui'
 import { defaultLocation } from './defaultLocation'
 import { UtilityImport } from './UtilityImport'
 import { useConfirm } from '../confirm'
+import type { Ppa } from '../calc/ppa'
+import { PpaSection } from './PpaSection'
 
 const kindLabel: Record<Scope2Kind, string> = { electricity: 'El', heating: 'Fjernvarme' }
 const regions = [...new Set(municipalities.map((m) => m.region))]
@@ -34,14 +36,17 @@ type Props = {
   setLocations: Dispatch<SetStateAction<Location[]>>
   lines: Scope2Line[]
   setLines: Dispatch<SetStateAction<Scope2Line[]>>
+  /** Power purchase agreements; they reduce market-based only (ADR 0048) */
+  ppas: Ppa[]
+  setPpas: Dispatch<SetStateAction<Ppa[]>>
   /** Waste lines (category 5) that point at a location; deleting the location clears their address */
   wasteLines?: readonly { locationId?: string | null }[]
   onLocationDeleted?: (locationId: string) => void
 }
 
-export function Scope2Page({ period, factors, locations, setLocations, lines, setLines, wasteLines = [], onLocationDeleted }: Props) {
+export function Scope2Page({ period, factors, locations, setLocations, lines, setLines, ppas, setPpas, wasteLines = [], onLocationDeleted }: Props) {
   const { confirm, dialog } = useConfirm()
-  const summary = useMemo(() => scope2Summary(locations, lines, factors, period), [locations, lines, factors, period])
+  const summary = useMemo(() => scope2Summary(locations, lines, factors, period, ppas), [locations, lines, factors, period, ppas])
   const shownCount = summary.locations.reduce((n, l) => n + l.electricity.length + l.heating.length, 0)
   const hiddenCount = lines.filter((l) => locations.some((loc) => loc.id === l.locationId)).length - shownCount
 
@@ -130,6 +135,15 @@ export function Scope2Page({ period, factors, locations, setLocations, lines, se
               onChange={(patch) => updateLocation(l.location.id, patch)}
               onDelete={() => deleteLocation(l.location)}
               onDeleteLine={(id) => setLines((ls) => ls.filter((x) => x.id !== id))}
+              ppaSection={
+                <PpaSection
+                  locationId={l.location.id}
+                  ppas={ppas}
+                  setPpas={setPpas}
+                  coverage={l.coverage}
+                  electricityKWh={l.electricityKWh}
+                />
+              }
             />
           ))
         )}
@@ -162,11 +176,14 @@ function LocationCard({
   onChange,
   onDelete,
   onDeleteLine,
+  ppaSection,
 }: {
   summary: LocationSummary
   onChange: (patch: Partial<Location>) => void
   onDelete: () => void
   onDeleteLine: (id: string) => void
+  /** The location's power purchase agreements, shown under its settings (ADR 0048) */
+  ppaSection?: ReactNode
 }) {
   const id = useId()
   const { location } = summary
@@ -248,6 +265,8 @@ function LocationCard({
           </button>
         </div>
       </div>
+
+      {ppaSection}
 
       {rows.length === 0 ? (
         <p className="muted">Ingen linjer i perioden for {location.name}.</p>

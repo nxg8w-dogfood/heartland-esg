@@ -26,6 +26,7 @@ import { Scope1Header } from './scope1/Scope1Header'
 import { Scope1Page } from './scope1/Scope1Page'
 import { scope1SubpageFromHash, type Scope1SubpageId } from './scope1/subpages'
 import { Scope2Page } from './scope2/Scope2Page'
+import type { Ppa } from './calc/ppa'
 import { Scope3Page } from './scope3/Scope3Page'
 import type { Relevance } from './scope3/relevance'
 import { cat15TabFromHash, scope3SubpageFromHash, type Cat15TabId, type Scope3SubpageId } from './scope3/subpages'
@@ -248,13 +249,14 @@ function Workspace({ page, period, scope1Subpage, scope3Subpage, cat15Tab, facto
   const [cat1Lines, setCat1Lines] = useState<SpendLine[]>(initial.cat1Lines)
   const [deflation, setDeflation] = useState<Deflation>(initial.deflation)
   const [ledger, setLedger] = useState<LedgerState>(initial.ledger)
+  const [ppas, setPpas] = useState<Ppa[]>(initial.ppas)
 
   const factors = useMemo(() => applyFactorSources(baseFactors, factorSources, factorPublications), [factorSources])
 
   const account: AccountData = useMemo(() => ({
-    version: ACCOUNT_VERSION, periods, vehicles, scope1Lines, locations, scope2Lines, factorSources, relevance, category3Params,
+    version: ACCOUNT_VERSION, periods, vehicles, scope1Lines, locations, scope2Lines, ppas, factorSources, relevance, category3Params,
     cat1Lines, cat4Lines, cat4SpendLines, cat5Lines, cat6Lines, surveys, investments, deflation, ledger,
-  }), [periods, vehicles, scope1Lines, locations, scope2Lines, factorSources, relevance, category3Params, cat1Lines, cat4Lines, cat4SpendLines, cat5Lines, cat6Lines, surveys, investments, deflation, ledger])
+  }), [periods, vehicles, scope1Lines, locations, scope2Lines, ppas, factorSources, relevance, category3Params, cat1Lines, cat4Lines, cat4SpendLines, cat5Lines, cat6Lines, surveys, investments, deflation, ledger])
 
   // Each part keeps its reference until changed, so comparing parts with what was last reported
   // is exact and cheap, and it holds even when React runs the effect twice in development.
@@ -278,6 +280,8 @@ function Workspace({ page, period, scope1Subpage, scope3Subpage, cat15Tab, facto
       )}
       {page === 'scope2' && (
         <Scope2Page
+          ppas={ppas}
+          setPpas={setPpas}
           period={period}
           factors={factors}
           locations={locations}

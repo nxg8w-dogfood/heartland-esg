@@ -13,6 +13,7 @@ import type { ActivityLine } from '../../calc/activity'
 import type { Survey } from '../../calc/commuting'
 import type { FactorSourceChoice } from '../../calc/factorSources'
 import type { Investment } from '../../calc/investments'
+import type { Ppa } from '../../calc/ppa'
 import { migrateRuleEdits, type DisabledRule, type ImportBatch, type ManualAction, type OwnPostingRule, type Posting, type PostingRuleEdit, type Rule } from '../../calc/ledger'
 import { toHandling } from '../../calc/spendRules'
 import type { Scope1Line } from '../../calc/scope1'
@@ -107,6 +108,7 @@ export function toRows(group: GroupData): Rows {
       })
     }
     for (const i of a.investments) put(c('investering'), i.id, investmentRow(id, i))
+    for (const ppa of a.ppas) put(c('ppa'), ppa.id, ppaRow(id, ppa))
     for (const [factorId, choice] of Object.entries(a.factorSources)) {
       if (choice.kind === 'builtin') continue
       put(c('faktorkilde'), naturalKey(id, factorId), factorSourceRow(id, factorId, choice))
@@ -171,6 +173,15 @@ function vehicleRow(company: string, v: Vehicle): Row {
     [c('raekkevidde')]: n(v.rangeKm),
     [c('datakilde')]: toChoice(c('koeretoej'), c('datakilde'), v.source),
     [c('hentet')]: s(v.fetchedAt),
+  }
+}
+
+/** A power purchase agreement; it reduces market-based only (ADR 0048). */
+function ppaRow(company: string, p: Ppa): Row {
+  return {
+    [COMPANY]: company, [c('navn')]: s(p.name), [c('lokationid')]: p.locationId,
+    [c('fra')]: s(p.from), [c('til')]: s(p.to),
+    [c('daekketkwh')]: n(p.coveredKWh), [c('ppafaktor')]: n(p.factorValue), [c('ppakilde')]: s(p.reference),
   }
 }
 
@@ -318,6 +329,11 @@ export function fromRows(rows: Rows, view: { activeCompanyId?: string; activePer
           responses: num(r[c('besvarelser')]), workWeeksPerYear: num(r[c('arbejdsuger')]), modes: JSON.parse(str(r[c('svar')]) || '{}') as Survey['modes'],
         }))),
         investments: byDate(of(c('investering'), id).map(([key, r]) => investmentFrom(key, r))),
+        ppas: of(c('ppa'), id).map(([key, r]): Ppa => ({
+          id: key, locationId: str(r[c('lokationid')]), name: str(r[c('navn')]),
+          from: str(r[c('fra')]), to: str(r[c('til')]),
+          coveredKWh: num(r[c('daekketkwh')]), factorValue: num(r[c('ppafaktor')]), reference: str(r[c('ppakilde')]),
+        })).sort((x, y) => x.from.localeCompare(y.from) || x.id.localeCompare(y.id)),
         factorSources: Object.fromEntries(of(c('faktorkilde'), id).map(([, r]) => [str(r[c('faktorid')]), factorSourceFrom(r)])),
         relevance: { ...defaultRelevance(), ...Object.fromEntries(of(c('relevans'), id).map(([, r]) => [num(r[c('kategori')]), { relevant: r[c('relevant')] === true, reason: str(r[c('begrundelse')]) }])) },
         deflation: {

@@ -12,6 +12,7 @@ import { municipalityGridFamily } from '../data/municipalityGridFactors'
 import { periodShare, type Period } from './dates'
 import { factorSegments } from './factorSegments'
 import { findFactor } from './findFactor'
+import { noCoverage, ppaCoverage, type Coverage, type Ppa } from './ppa'
 
 export const marketInstruments = [
   { id: 'ppa', label: 'PPA', factorId: 'f-s2-el-ppa' },
@@ -82,6 +83,9 @@ export type Scope2LineResult = {
   marketValue: number | null
   /** Market-based parts when the instrument's factor changes during the line (e.g. the yearly residual mix) */
   marketParts: { factor: Factor | null; kWh: number; t: number }[]
+  /** kWh a power purchase agreement covers, and what that part contributes (market-based only) */
+  ppaKWh: number
+  ppaT: number
   locationT: number
   marketT: number
   /** The market-based figure can't be calculated yet: its factor has no value */
@@ -111,6 +115,8 @@ export type LocationSummary = {
   pendingMarket: boolean
   /** A heating line's factor has no value. The original shows this per line only. */
   pendingHeating: boolean
+  /** What the location's power purchase agreements cover in the period (ADR 0048) */
+  coverage: Coverage
 }
 
 export type Scope2Summary = {
@@ -219,6 +225,8 @@ export function scope2Line(
   location: Location,
   factors: readonly Factor[],
   period: Period,
+  /** What the location's power purchase agreements cover in the period — market-based only. */
+  coverage: Coverage = noCoverage,
 ): Scope2LineResult {
   const share = periodShare(line, period)
   const buildingShare = line.kind === 'heating' ? heatingShare(location) : 1
@@ -231,6 +239,9 @@ export function scope2Line(
   let locationParts: Scope2LineResult['locationParts']
   let marketParts: Scope2LineResult['marketParts']
   let carriedYears: CarriedYear[] = []
+  /** The part a PPA covers, and what it contributes; 0 when there is no agreement. */
+  let ppaKWh = 0
+  let ppaT = 0
   if (line.kind === 'electricity') {
     // The original looks the grid mix up by family; there's no factor with the family's id.
     // A bill spanning two years is split so each part uses its own year's grid mix, which can
@@ -250,18 +261,25 @@ export function scope2Line(
     locationValue =
       line.customFactor ??
       (locationParts.length > 1 && kWh > 0 ? (partsT * 1000) / kWh : (locationFactor?.value ?? null))
+    // A PPA covers a quantity, so it takes a share of every line; the rest keeps the instrument
+    // the location is on. Location-based above is untouched: that reports the physical grid.
+    const uncovered = quantity * (1 - coverage.share)
+    ppaKWh = quantity * coverage.share
+    ppaT = (ppaKWh * finiteOrZero(coverage.factorValue)) / 1000
     // The residual mix is published per year too, so a bill spanning two years is split the same way.
     const marketSegments = factorSegments(factors, marketFactorId(location), line, period)
     marketParts = marketSegments.map(({ factor, share: part }) => {
-      const partKWh = quantity * part
+      const partKWh = uncovered * part
       return { factor, kWh: partKWh, t: (partKWh * finiteOrZero(factor?.value)) / 1000 }
     })
     marketFactor = [...marketParts].sort((a, b) => b.kWh - a.kWh)[0]?.factor ?? findFactor(factors, marketFactorId(location), line.date)
-    const marketPending = marketParts.some((p) => p.factor?.value == null && p.kWh > 0)
+    const marketPending =
+      marketParts.some((p) => p.factor?.value == null && p.kWh > 0) ||
+      (ppaKWh > 0 && coverage.factorValue === null)
     marketValue = marketPending
       ? null
-      : marketParts.length > 1 && kWh > 0
-        ? (marketParts.reduce((t, p) => t + p.t, 0) * 1000) / kWh
+      : kWh > 0
+        ? ((marketParts.reduce((t, p) => t + p.t, 0) + ppaT) * 1000) / kWh
         : (marketFactor?.value ?? null)
   } else {
     locationFactor =
@@ -293,7 +311,9 @@ export function scope2Line(
     marketValue,
     locationT: locationParts.reduce((t, p) => t + p.t, 0),
     marketParts,
-    marketT: marketValue === null ? 0 : marketParts.reduce((t, p) => t + p.t, 0),
+    ppaKWh,
+    ppaT,
+    marketT: marketValue === null ? 0 : marketParts.reduce((t, p) => t + p.t, 0) + ppaT,
     pendingMarket: marketValue === null && kWh > 0,
     invalid,
     warning,
@@ -330,11 +350,20 @@ export function scope2Summary(
   lines: readonly Scope2Line[],
   factors: readonly Factor[],
   period: Period,
+  ppas: readonly Ppa[] = [],
 ): Scope2Summary {
   const inPeriod = lines.filter((l) => periodShare(l, period) > 0)
   const perLocation = locations.map((location): LocationSummary => {
     const own = inPeriod.filter((l) => l.locationId === location.id)
-    const electricity = own.filter((l) => l.kind === 'electricity').map((l) => scope2Line(l, location, factors, period))
+    const ownElectricity = own.filter((l) => l.kind === 'electricity')
+    // An agreement covers a quantity of the location's electricity in the period, so the cover is
+    // worked out once for the location and then applies as a share of each of its lines.
+    const electricityKWh = ownElectricity.reduce(
+      (t, l) => t + finiteOrZero(l.kWh) * periodShare(l, period),
+      0,
+    )
+    const coverage = ppaCoverage(ppas.filter((a) => a.locationId === location.id), period, electricityKWh)
+    const electricity = ownElectricity.map((l) => scope2Line(l, location, factors, period, coverage))
     const heating = own.filter((l) => l.kind === 'heating').map((l) => scope2Line(l, location, factors, period))
     const sum = (rs: Scope2LineResult[], key: 'kWh' | 'locationT' | 'marketT') => rs.reduce((t, r) => t + r[key], 0)
     const electricityLocationT = sum(electricity, 'locationT')
@@ -351,6 +380,7 @@ export function scope2Summary(
       heatingT,
       locationTotal: electricityLocationT + heatingT,
       marketTotal: electricityMarketT + heatingT,
+      coverage,
       // Faithful to the original: only electricity lines mark a location's market figure as pending.
       pendingMarket: electricity.some((r) => r.pendingMarket),
       pendingHeating: heating.some((r) => r.pendingMarket),
