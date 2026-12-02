@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { factors } from '../data/factors'
 import { appRates } from './exchangeRates'
 import type { PlanRow } from './groupExport'
-import { applyImport, carriedFactor, findInvestments, largestEmitters, previousHolding, previousYear } from './investmentHistory'
+import { applyImport, carriedFactor, findInvestments, groupInvestments, investmentStage, largestEmitters, previousHolding, previousYear } from './investmentHistory'
 import { investmentResult, type Investment } from './investments'
 
 const holding = (patch: Partial<Investment>): Investment => ({
@@ -104,5 +104,34 @@ describe('findInvestments and largestEmitters', () => {
   it('ranks the largest emitters, leaving out those with nothing', () => {
     expect(ids(largestEmitters(results, 2))).toEqual(['b', 'c'])
     expect(ids(largestEmitters(results, 10))).toEqual(['b', 'c', 'a'])
+  })
+})
+
+describe('grouping by how far a holding has got', () => {
+  const made = (id: string, o: Partial<Investment> = {}) =>
+    investmentResult(holding({ id, company: id, totalKgCO2e: 100_000, ...o }), appRates, period, factors)
+
+  it('puts what cannot be finished first and what is done last', () => {
+    const results = [
+      made('done', { complete: true }),
+      made('missing', { totalKgCO2e: null }),
+      made('out', { excluded: true, excludedReason: 'Solgt' }),
+      made('ready'),
+    ]
+    const counted = new Set(['done', 'ready'])
+    expect(groupInvestments(results, counted).map((g) => [g.stage.id, g.results.map((x) => x.investment.id)])).toEqual([
+      ['missing', ['missing']],
+      ['ready', ['ready']],
+      ['done', ['done']],
+      ['left-out', ['out']],
+    ])
+  })
+
+  it('calls a holding undecided when nothing counts it and nothing left it out', () => {
+    expect(investmentStage(made('x'), new Set())).toBe('undecided')
+  })
+
+  it('leaves out a stage with nothing in it', () => {
+    expect(groupInvestments([made('a', { totalKgCO2e: null })], new Set()).map((g) => g.stage.id)).toEqual(['missing'])
   })
 })
