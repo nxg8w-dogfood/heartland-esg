@@ -21,6 +21,7 @@ import { InvestmentsSection } from './InvestmentsSection'
 import { WasteCharts } from './WasteCharts'
 import { WasteImport } from './WasteImport'
 import { PurchasesSection } from './PurchasesSection'
+import { SpendRowsTable } from './SpendRowsTable'
 import { formatFactor, formatNumber } from '../format'
 import { Tile } from '../ui'
 import type { Relevance } from './relevance'
@@ -161,6 +162,7 @@ export function Scope3Page(props: Props) {
               aktivets sektor. Kategori 2 i alt: <strong>{formatNumber(cat2.total, 3)} tCO2e</strong>
               {cat2.pendingCount > 0 && <> ({pendingNote(cat2.pendingCount)})</>}.
             </p>
+            <SpendRowsTable rows={cat2.lines} caption="Kapitalgoder i perioden" total={cat2.total} totalLabel="Kategori 2 i alt" />
           </section>
           {postings(2, cat2.lines)}
         </>
@@ -222,6 +224,7 @@ export function Scope3Page(props: Props) {
             <strong>{formatNumber(cat6.total + cat6Spend.total, 3)} tCO2e</strong>. Registrér ikke den samme rejse både
             som aktivitet ovenfor og som postering.
           </p>
+          <SpendRowsTable rows={cat6Spend.lines} caption="Rejseudgifter fra kontoplanen i perioden" total={cat6Spend.total} totalLabel="Rejseudgifter i alt" />
           {postings(6, cat6Spend.lines)}
         </>
       )}
