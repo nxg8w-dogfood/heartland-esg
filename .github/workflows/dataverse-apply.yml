@@ -1,0 +1,105 @@
+name: dataverse-apply
+# Creates the tables and columns src/dataverse/schema.ts describes in a Power Platform
+# environment, with the same service principal the deploy uses (ADR 0007, ADR 0020).
+#
+# Why this exists: the deploy refuses to publish when an environment is missing a column the app
+# selects, because the app would fail to load. Someone then has to run `npm run dataverse:apply`
+# by hand, which needs an identity with rights in the environment — so a schema change could sit
+# merged but undeployable. This runs it where that identity already is.
+#
+# Started by hand only, never on a push: schema changes should be deliberate.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to apply the schema to
+        type: choice
+        options: [dev, test, prod]
+        default: dev
+        required: true
+      dry_run:
+        description: 'Dry run: report what would change, change nothing'
+        type: boolean
+        default: true
+        required: false
+      roles:
+        description: Also set the hlesg_ privileges on the security roles (roles.ts)
+        type: boolean
+        default: true
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    # The environment's own protection rules apply, so prod waits for its reviewer.
+    environment: ${{ inputs.environment }}
+    # Shares the deploy's group, so an apply and a deploy never run against one environment at once.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      TARGET: ${{ inputs.environment }}
+    steps:
+      # Only reviewed code: the schema is applied from main, like the deploy.
+      - name: Refuse runs from branches other than main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::The schema is applied only from main. This run was started from $GITHUB_REF_NAME, so nothing was changed."
+          exit 1
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # The schema is code, so it must at least pass its own tests before it reaches an environment.
+      - run: npm test
+
+      - name: Apply the schema to ${{ env.TARGET }}
+        env:
+          DATAVERSE_URL: ${{ vars.PA_DATAVERSE_URL }}
+          PA_CLI_SP_CLIENT_ID: ${{ vars.PA_CLI_SP_CLIENT_ID }}
+          PA_CLI_SP_TENANT_ID: ${{ vars.PA_CLI_SP_TENANT_ID }}
+          PA_CLI_SP_CLIENT_SECRET: ${{ secrets.PA_CLI_SP_CLIENT_SECRET }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          ROLES: ${{ inputs.roles }}
+        run: |
+          # Unlike the deploy's check, a missing URL fails: an apply that quietly does nothing
+          # would look like it had worked, and the next deploy would fail for the same reason.
+          if [ -z "$DATAVERSE_URL" ]; then
+            echo "::error::PA_DATAVERSE_URL isn't set for $TARGET, so there is nothing to apply to. See docs/deploy.md."
+            exit 1
+          fi
+          # Plain ifs, not `[ ... ] && ...`: the step runs under `bash -e`, where a trailing test
+          # that evaluates false ends the step as a failure.
+          args=(--url "$DATAVERSE_URL")
+          if [ "$DRY_RUN" = 'true' ]; then
+            args+=(--dry-run)
+          fi
+          if [ "$ROLES" != 'true' ]; then
+            args+=(--no-roles)
+          fi
+          npm run dataverse:apply -- "${args[@]}"
+
+      # Proves it worked, with the same check that gates the deploy. Skipped on a dry run, where
+      # the environment is deliberately unchanged and the check would still report it as behind.
+      - name: Check ${{ env.TARGET }} now has everything the app reads
+        if: inputs.dry_run == false
+        env:
+          DATAVERSE_URL: ${{ vars.PA_DATAVERSE_URL }}
+          PA_CLI_SP_CLIENT_ID: ${{ vars.PA_CLI_SP_CLIENT_ID }}
+          PA_CLI_SP_TENANT_ID: ${{ vars.PA_CLI_SP_TENANT_ID }}
+          PA_CLI_SP_CLIENT_SECRET: ${{ secrets.PA_CLI_SP_CLIENT_SECRET }}
+        run: |
+          if ! npm run --silent dataverse:check -- --url "$DATAVERSE_URL"; then
+            echo "::error::$TARGET is still behind the schema after applying it. The log above says which tables or columns, and why each was skipped."
+            exit 1
+          fi
+          echo "$TARGET matches the schema. Re-run the deploy for $TARGET to publish the app."
