@@ -97,8 +97,21 @@ describe('category 6, business travel', () => {
   const trip = (group: string, quantity: number, o = {}) => ({ id: group, group, date: '2025-04-10', quantity, ...o })
 
   it('has the original rows, each with a factor that exists', () => {
-    expect(category6Groups).toHaveLength(11)
+    // 11 from the original app, plus the litre and km variants of Egne fly: the flight log gives
+    // fuel in kg, the invoice litres, the route km, and each needs its own factor.
+    expect(category6Groups).toHaveLength(13)
     for (const g of category6Groups) expect(factors.some((f) => f.id === g.factorId), g.id).toBe(true)
+  })
+
+  it('offers Egne fly in all three units, each with a factor in the matching unit', () => {
+    const own = category6Groups.filter((g) => g.id.startsWith('k6-egne-fly'))
+    expect(own.map((g) => [g.unit, factors.find((f) => f.id === g.factorId)?.unit])).toEqual([
+      ['kg brændstof', 'kg CO2e/kg'],
+      ['liter', 'kg CO2e/liter'],
+      ['km', 'kg CO2e/km'],
+    ])
+    // Each awaits the company's own figure; none may be guessed.
+    for (const g of own) expect(factors.find((f) => f.id === g.factorId)?.value).toBeNull()
   })
 
   // Expected values were checked against the original app's own calculation.
@@ -124,6 +137,17 @@ describe('category 6, business travel', () => {
     const own = factors.map((f) => (f.id === 'f-t-egne-fly' ? { ...f, value: 3.2 } : f))
     expect(category6([trip('k6-egne-fly', 2000)], own, year2025)).toMatchObject({ pendingCount: 0 })
     expect(category6([trip('k6-egne-fly', 2000)], own, year2025).travelT).toBeCloseTo(6.4, 12)
+  })
+
+  it.each([
+    ['k6-egne-fly-liter', 'f-t-egne-fly-liter', 2.52, 1000, 2.52],
+    ['k6-egne-fly-km', 'f-t-egne-fly-km', 1.8, 500, 0.9],
+  ])('counts %s the same way once its own factor is entered', (group, factorId, value, quantity, expected) => {
+    expect(category6([trip(group, quantity)], factors, year2025)).toMatchObject({ total: 0, pendingCount: 1 })
+    const own = factors.map((f) => (f.id === factorId ? { ...f, value } : f))
+    const r = category6([trip(group, quantity)], own, year2025)
+    expect(r.pendingCount).toBe(0)
+    expect(r.travelT).toBeCloseTo(expected, 12)
   })
 
   it('flags a hotel night left on Denmark as pending', () => {
