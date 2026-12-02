@@ -65,3 +65,30 @@ export function factorYear(f: Factor, all: readonly Factor[] = []): string | nul
   return f.source.match(/\b(19|20)\d{2}\b/)?.[0] ?? null
 }
 
+
+/** The sources, units and factor years on offer, each once, for the search's dropdowns. */
+export function factorFacets(factors: readonly Factor[]): { sources: string[]; units: string[]; years: string[] } {
+  const years = new Set<string>()
+  for (const f of factors) {
+    const y = factorYear(f, factors)
+    if (y) years.add(y)
+  }
+  return {
+    sources: [...new Set(factors.map((f) => f.source).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'da')),
+    units: [...new Set(factors.map((f) => f.unit).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'da')),
+    // Newest first: a year is looked for from the top, and a range ("2025–2035") sorts with them.
+    years: [...years].sort((a, b) => b.localeCompare(a, 'da', { numeric: true })),
+  }
+}
+
+export type FactorFilter = { source: string; unit: string; year: string }
+
+export const emptyFactorFilter: FactorFilter = { source: '', unit: '', year: '' }
+
+/** The factors left by the dropdowns. The numeric column is not filtered: a factor is read, not picked. */
+export function factorsMatching(factors: readonly Factor[], f: FactorFilter, all: readonly Factor[]): Factor[] {
+  return factors.filter((x) =>
+    (!f.source || x.source === f.source) &&
+    (!f.unit || x.unit === f.unit) &&
+    (!f.year || factorYear(x, all) === f.year))
+}
