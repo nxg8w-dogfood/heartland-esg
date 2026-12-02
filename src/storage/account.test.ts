@@ -89,15 +89,17 @@ describe('parseAccount', () => {
     expect(r.ok && r.dropped).toBe(7)
   })
 
-  it('migrates a change written before ADR 0046 to a switched-off rule and an own rule', () => {
+  it('migrates a change written before ADR 0046 into an own rule in its place', () => {
     const a = emptyAccount()
     const e = (o: Record<string, unknown>) => ({ id: String(o.id), ruleId: 'R33', handling: 'include', factorId: null, moveTo: null, reason: 'x', editedOn: '2026-11-13', ...o })
     const r = parseAccount({ ...a, ledger: { ...a.ledger, ruleEdits: [
       e({ id: 'a' }), e({ id: 'b', handling: 'review' }), e({ id: 'c', ruleId: 'R34', handling: 'maybe' }), e({ id: 'g', ruleId: 'R37', handling: 'pending' }), e({ id: 'd', ruleId: 'R35', moveTo: 16 }), e({ id: 'f', ruleId: 'R36', reason: undefined }),
     ] } })
-    // Same three survive validation as before; each is now the approved rule off, plus an own rule.
-    expect(r.ok && r.account.ledger.disabledRules.map((d) => [d.id, d.ruleId])).toEqual([['b', 'R33'], ['g', 'R37'], ['f', 'R36']])
-    expect(r.ok && r.account.ledger.ownRules.map((x) => [x.id, x.handling, x.reason])).toEqual([['M1', 'include', 'x'], ['M2', 'exclude', 'x'], ['M3', 'include', '']])
+    // Same three survive validation as before; each now stands in its approved rule's place,
+    // keeping the change's own record id so the save updates that row rather than adding one.
+    expect(r.ok && r.account.ledger.disabledRules).toEqual([])
+    expect(r.ok && r.account.ledger.ownRules.map((x) => [x.id, x.rowId, x.handling, x.reason]))
+      .toEqual([['R33', 'b', 'include', 'x'], ['R37', 'g', 'exclude', 'x'], ['R36', 'f', 'include', '']])
     // The own rule stands where the approved one did, so nothing reclassifies.
     const r33 = postingRules.find((x) => x.id === 'R33')!
     expect(r.ok && r.account.ledger.ownRules[0]).toMatchObject({ searchWord: r33.searchWord, priority: r33.priority, appliesTo: r33.appliesTo })

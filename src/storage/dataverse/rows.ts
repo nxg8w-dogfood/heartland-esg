@@ -118,7 +118,7 @@ export function toRows(group: GroupData): Rows {
     for (const p of a.ledger.postings) put(c('postering'), p.id, postingRow(p, a.ledger.manual[p.id]))
     a.ledger.rules.forEach((r, i) => put(c('regel'), r.id, ruleRow(id, r, i)))
     for (const d of a.ledger.disabledRules) put(c('regel'), d.id, disabledRuleRow(id, d))
-    for (const r of a.ledger.ownRules) put(c('regel'), r.id, ownRuleRow(id, r))
+    for (const r of a.ledger.ownRules) put(c('regel'), r.rowId, ownRuleRow(id, r))
   }
   return rows
 }
@@ -281,7 +281,6 @@ export function fromRows(rows: Rows, view: { activeCompanyId?: string; activePer
           factorId: optStr(r[c('faktorid')]) ?? null, moveTo: num(r[c('flyttil')]),
           reason: str(r[c('begrundelse')]), editedOn: str(r[c('aendret')]),
         })),
-        (n) => `M${n}`,
       )
       const account: AccountData = {
         ...base,
@@ -334,10 +333,10 @@ export function fromRows(rows: Rows, view: { activeCompanyId?: string; activePer
             active: r[c('aktiv')] === true, conditions: JSON.parse(str(r[c('betingelser')]) || '[]') as Rule['conditions'],
             factorId: optStr(r[c('faktorid')]) ?? null, category: num(r[c('kategori')]) ?? 1, reason: str(r[c('begrundelse')]),
           })),
-          ownRules: [...legacy.own, ...of(c('regel'), id).filter(([, r]) => !optStr(r[c('standardregel')]) && r[c('handling')]).map(([key, r]): OwnPostingRule => {
+          ownRules: [...legacy, ...of(c('regel'), id).filter(([, r]) => !optStr(r[c('standardregel')]) && r[c('handling')]).map(([key, r]): OwnPostingRule => {
             const m = JSON.parse(str(r[c('betingelser')]) || '{}') as { searchWord?: unknown; appliesTo?: unknown }
             return {
-              id: key, priority: num(r[c('raekkefoelge')]) ?? 0,
+              rowId: key, id: str(r[c('navn')]), priority: num(r[c('raekkefoelge')]) ?? 0,
               searchWord: typeof m.searchWord === 'string' ? m.searchWord : '',
               appliesTo: typeof m.appliesTo === 'number' ? m.appliesTo : null,
               handling: toHandling(fromChoice(c('regel'), c('handling'), r[c('handling')])) ?? 'exclude',
@@ -346,7 +345,6 @@ export function fromRows(rows: Rows, view: { activeCompanyId?: string; activePer
             }
           })].sort((x, y) => x.priority - y.priority || x.id.localeCompare(y.id)),
           disabledRules: [
-            ...legacy.disabled,
             ...of(c('regel'), id).filter(([, r]) => optStr(r[c('standardregel')]) && !r[c('handling')]).map(([key, r]): DisabledRule => ({
               id: key, ruleId: str(r[c('standardregel')]), reason: str(r[c('begrundelse')]), editedOn: str(r[c('aendret')]),
             })),
