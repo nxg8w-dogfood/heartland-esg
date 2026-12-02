@@ -13,6 +13,7 @@ import { Hlesg_linjesService } from '../../generated/services/Hlesg_linjesServic
 import { Hlesg_lokationsService } from '../../generated/services/Hlesg_lokationsService'
 import { Hlesg_pendlingsService } from '../../generated/services/Hlesg_pendlingsService'
 import { Hlesg_posteringsService } from '../../generated/services/Hlesg_posteringsService'
+import { Hlesg_ppasService } from '../../generated/services/Hlesg_ppasService'
 import { Hlesg_prisaarsService } from '../../generated/services/Hlesg_prisaarsService'
 import { Hlesg_regelsService } from '../../generated/services/Hlesg_regelsService'
 import { Hlesg_regnskabsperiodesService } from '../../generated/services/Hlesg_regnskabsperiodesService'
@@ -48,6 +49,7 @@ const services = {
   hlesg_prisaar: Hlesg_prisaarsService,
   hlesg_import: Hlesg_importsService,
   hlesg_postering: Hlesg_posteringsService,
+  hlesg_ppa: Hlesg_ppasService,
   hlesg_regel: Hlesg_regelsService,
 } as unknown as Record<string, Service>
 

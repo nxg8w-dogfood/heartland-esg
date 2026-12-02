@@ -122,6 +122,16 @@
           "entitySetName": "hlesg_pendlingsdokuments",
           "logicalName": "hlesg_pendlingsdokument",
           "isHidden": false
+        },
+        "ppa_er": {
+          "entitySetName": "hlesg_ppas",
+          "logicalName": "hlesg_ppa",
+          "isHidden": false
+        },
+        "ppadokumenter": {
+          "entitySetName": "hlesg_ppadokuments",
+          "logicalName": "hlesg_ppadokument",
+          "isHidden": false
         }
       },
       "environmentVariableName": ""

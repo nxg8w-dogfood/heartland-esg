@@ -176,6 +176,20 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "hlesg_ppadokuments": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "hlesg_ppadokumentid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "hlesg_ppas": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "hlesg_ppaid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "hlesg_prisaars": {
     "tableId": "",
     "version": "",
