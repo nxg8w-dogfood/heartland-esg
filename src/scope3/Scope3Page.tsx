@@ -25,11 +25,13 @@ import { SpendRowsTable } from './SpendRowsTable'
 import { formatFactor, formatNumber } from '../format'
 import { Tile } from '../ui'
 import type { Relevance } from './relevance'
-import { categorySubpage, scope3Href, scope3Subpages, type Scope3SubpageId } from './subpages'
+import { categorySubpage, scope3Href, scope3Subpages, type Cat15TabId, type Scope3SubpageId } from './subpages'
 
 type Props = {
   /** Which of Scope 3's pages to show */
   subpage: Scope3SubpageId
+  /** Which of kategori 15's tabs to show, when that is the page */
+  cat15Tab?: Cat15TabId
   period: Period
   factors: readonly Factor[]
   scope1Lines: readonly Scope1Line[]
@@ -62,7 +64,7 @@ type Props = {
 const pendingNote = (n: number) => (n === 0 ? undefined : n === 1 ? '1 linje afventer faktor' : `${n} linjer afventer faktor`)
 
 export function Scope3Page(props: Props) {
-  const { subpage, period, factors, scope1Lines, locations, scope2Lines, relevance, setRelevance, params, setParams, cat4Lines, setCat4Lines, cat4SpendLines, setCat4SpendLines, cat5Lines, setCat5Lines, cat6Lines, setCat6Lines, surveys, setSurveys, investments, setInvestments, cat1Lines, setCat1Lines, deflation, ledger, setLedger } = props
+  const { subpage, cat15Tab, period, factors, scope1Lines, locations, scope2Lines, relevance, setRelevance, params, setParams, cat4Lines, setCat4Lines, cat4SpendLines, setCat4SpendLines, cat5Lines, setCat5Lines, cat6Lines, setCat6Lines, surveys, setSurveys, investments, setInvestments, cat1Lines, setCat1Lines, deflation, ledger, setLedger } = props
   const scope2 = useMemo(() => scope2Summary(locations, scope2Lines, factors, period), [locations, scope2Lines, factors, period])
   const cat3 = useMemo(() => category3(scope1Lines, scope2, factors, period, params), [scope1Lines, scope2, factors, period, params])
   const cat4 = useMemo(() => category4(cat4Lines, cat4SpendLines, factors, appRates, deflation, period), [cat4Lines, cat4SpendLines, factors, deflation, period])
@@ -231,7 +233,7 @@ export function Scope3Page(props: Props) {
 
       {subpage === 'kategori-7' && <CommutingSection cat7={cat7} surveys={surveys} setSurveys={setSurveys} factors={factors} period={period} />}
 
-      {subpage === 'kategori-15' && <InvestmentsSection cat15={cat15} investments={investments} setInvestments={setInvestments} period={period} factors={factors} deflation={deflation} />}
+      {subpage === 'kategori-15' && <InvestmentsSection cat15={cat15} investments={investments} setInvestments={setInvestments} period={period} factors={factors} deflation={deflation} tab={cat15Tab} />}
 
       {subpage === 'indstillinger' && (
         <>

@@ -28,7 +28,7 @@ import { scope1SubpageFromHash, type Scope1SubpageId } from './scope1/subpages'
 import { Scope2Page } from './scope2/Scope2Page'
 import { Scope3Page } from './scope3/Scope3Page'
 import type { Relevance } from './scope3/relevance'
-import { scope3SubpageFromHash, type Scope3SubpageId } from './scope3/subpages'
+import { cat15TabFromHash, scope3SubpageFromHash, type Cat15TabId, type Scope3SubpageId } from './scope3/subpages'
 import { ACCOUNT_VERSION, type AccountData } from './storage/account'
 import { DataBar, SaveIndicator, type SaveStatus } from './storage/DataBar'
 import { activeCompany, emptyGroup, selectedPeriod, withActiveCompany, type GroupData } from './storage/group'
@@ -210,7 +210,7 @@ function GroupApp({ store, initial, initialMessage, onReplace }: { store: GroupS
           {page === 'koncern' ? (
             <GroupPage group={group} setGroup={setGroup} period={period} />
           ) : (
-            <Workspace key={active.id} page={page} period={range} scope1Subpage={scope1SubpageFromHash(hash)} scope3Subpage={scope3SubpageFromHash(hash)} factorsSubpage={factorsSubpageFromHash(hash)} ledgerSubpage={ledgerSubpageFromHash(hash)} initial={active.account} onChange={onAccountChange} />
+            <Workspace key={active.id} page={page} period={range} scope1Subpage={scope1SubpageFromHash(hash)} scope3Subpage={scope3SubpageFromHash(hash)} cat15Tab={cat15TabFromHash(hash)} factorsSubpage={factorsSubpageFromHash(hash)} ledgerSubpage={ledgerSubpageFromHash(hash)} initial={active.account} onChange={onAccountChange} />
           )}
         </main>
       </DocumentsContext.Provider>
@@ -219,7 +219,7 @@ function GroupApp({ store, initial, initialMessage, onReplace }: { store: GroupS
 }
 
 /** One company's pages. Reports every change to its account upwards. */
-function Workspace({ page, period, scope1Subpage, scope3Subpage, factorsSubpage, ledgerSubpage, initial, onChange }: { page: CompanyPageId; period: Period; scope1Subpage: Scope1SubpageId; scope3Subpage: Scope3SubpageId; factorsSubpage: FactorsSubpageId; ledgerSubpage: LedgerSubpageId; initial: AccountData; onChange: (account: AccountData) => void }) {
+function Workspace({ page, period, scope1Subpage, scope3Subpage, cat15Tab, factorsSubpage, ledgerSubpage, initial, onChange }: { page: CompanyPageId; period: Period; scope1Subpage: Scope1SubpageId; scope3Subpage: Scope3SubpageId; cat15Tab: Cat15TabId; factorsSubpage: FactorsSubpageId; ledgerSubpage: LedgerSubpageId; initial: AccountData; onChange: (account: AccountData) => void }) {
   // Periods are edited on the Koncern page, which this isn't shown with, so they pass through.
   const [periods] = useState(initial.periods)
   const [scope1Lines, setScope1Lines] = useState<Scope1Line[]>(initial.scope1Lines)
@@ -291,6 +291,7 @@ function Workspace({ page, period, scope1Subpage, scope3Subpage, factorsSubpage,
       {page === 'scope3' && (
         <Scope3Page
           subpage={scope3Subpage}
+          cat15Tab={cat15Tab}
           period={period}
           factors={factors}
           scope1Lines={scope1Litres}
