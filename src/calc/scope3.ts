@@ -172,8 +172,12 @@ export const category6Groups: readonly ActivityGroup[] = [
   { id: 'k6-faerge', label: 'Færge', unit: 'passagerkm', factorId: 'f-t-faerge' },
   { id: 'k6-bil-diesel', label: 'Firmabil – diesel', unit: 'km', factorId: 'f-t-bil-diesel' },
   { id: 'k6-bil-benzin', label: 'Firmabil – benzin', unit: 'km', factorId: 'f-t-bil-benzin' },
-  // Flights operated by another group company: fuel used, not distance.
-  { id: 'k6-egne-fly', label: 'Egne fly', unit: 'kg brændstof', factorId: 'f-t-egne-fly' },
+  // Flights on the group's own aircraft. Which unit the flight log gives differs — fuel in kg from
+  // the log, litres from the invoice, distance from the route — so each has its own type and its
+  // own factor, rather than one type whose unit changes under a line that is already entered.
+  { id: 'k6-egne-fly', label: 'Egne fly – kg brændstof', unit: 'kg brændstof', factorId: 'f-t-egne-fly' },
+  { id: 'k6-egne-fly-liter', label: 'Egne fly – liter brændstof', unit: 'liter', factorId: 'f-t-egne-fly-liter' },
+  { id: 'k6-egne-fly-km', label: 'Egne fly – fløjet km', unit: 'km', factorId: 'f-t-egne-fly-km' },
   // Starts on Denmark, which BEIS doesn't cover (blank by design): pick the hotel's country or a proxy.
   { id: 'k6-hotel', label: 'Hotelovernatning', unit: 'værelsesnat', factorId: 'f-hotel-dk' },
 ]
