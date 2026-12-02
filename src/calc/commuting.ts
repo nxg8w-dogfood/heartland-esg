@@ -63,6 +63,9 @@ export type ModeResult = {
   factorValue: number | null
   tCO2e: number
   pending: boolean
+  /** The answers cannot be true, so the mode counts nothing until they are corrected */
+  invalid: boolean
+  warning: string | null
 }
 
 export type SurveyResult = {
@@ -93,6 +96,11 @@ export type Category7 = {
 const finiteOrZero = (n: number | null | undefined): number =>
   typeof n === 'number' && Number.isFinite(n) ? n : 0
 
+/** Nobody is at the office more days than the week has. */
+export const DAYS_IN_WEEK = 7
+
+const formatDays = (n: number) => n.toLocaleString('da-DK', { maximumFractionDigits: 2 })
+
 export function surveyResult(survey: Survey, factors: readonly Factor[], period: Period): SurveyResult {
   const totalRespondents = commutingModes.reduce((t, m) => t + finiteOrZero(survey.modes[m.id]?.respondents), 0)
   const employees = finiteOrZero(survey.employees)
@@ -104,7 +112,15 @@ export function surveyResult(survey: Survey, factors: readonly Factor[], period:
   const modes = commutingModes.map((mode): ModeResult => {
     const answers = survey.modes[mode.id]
     const modeShare = totalRespondents > 0 ? finiteOrZero(answers?.respondents) / totalRespondents : 0
-    const kmPerYear = finiteOrZero(answers?.distanceKm) * 2 * finiteOrZero(answers?.officeDaysPerWeek) * weeks * modeShare * employees
+    // A week has seven days, so office days outside 0–7 cannot be true. The arithmetic accepts 18
+    // and turns a 82 km commute into 3,6 million km a year, which is how it reached a report.
+    // The mode counts nothing until the answer is corrected, rather than counting a wrong number.
+    const days = finiteOrZero(answers?.officeDaysPerWeek)
+    const invalid = days < 0 || days > DAYS_IN_WEEK
+    const warning = invalid
+      ? `Kontordage pr. uge er ${formatDays(days)}. En uge har ${DAYS_IN_WEEK} dage, så tallet kan ikke passe — linjen tæller ikke med, før det er rettet.`
+      : null
+    const kmPerYear = invalid ? 0 : finiteOrZero(answers?.distanceKm) * 2 * days * weeks * modeShare * employees
     const kmInPeriod = kmPerYear * share
     const factor = findFactor(factors, answers?.factorId ?? mode.factorId, survey.date)
     const factorValue = answers?.customFactor ?? factor?.value ?? null
@@ -118,6 +134,8 @@ export function surveyResult(survey: Survey, factors: readonly Factor[], period:
       factorValue,
       tCO2e: (kmInPeriod * finiteOrZero(factorValue)) / 1000,
       pending: factorValue === null && kmInPeriod > 0,
+      invalid,
+      warning,
     }
   })
 

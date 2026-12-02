@@ -171,3 +171,43 @@ describe('the DK-adjusted electric car by survey year', () => {
     expect(r.total / r25.total).toBeCloseTo(0.01145 / 0.01347, 12)
   })
 })
+
+describe('office days a week cannot exceed the week', () => {
+  // Line's own survey: 5 respondents, 81,6 km one way, 18 office days a week — which the
+  // arithmetic turned into 3.603.456 km a year and carried into the account.
+  const survey = (days: number | null): Survey => ({
+    id: 's1', label: 'Pendling 2025', date: '2025-06-01', employees: 6, responses: 6, workWeeksPerYear: 46,
+    modes: { 'k7-benzin': { respondents: 5, distanceKm: 81.6, officeDaysPerWeek: days } },
+  })
+  const mode = (days: number | null) =>
+    surveyResult(survey(days), factors, { start: '2025-01-01', end: '2025-12-31' }).modes.find((m) => m.mode.id === 'k7-benzin')!
+
+  it('counts nothing and says why when the answer cannot be true', () => {
+    const m = mode(18)
+    expect(m.invalid).toBe(true)
+    expect(m.kmPerYear).toBe(0)
+    expect(m.tCO2e).toBe(0)
+    expect(m.warning).toContain('Kontordage pr. uge er 18')
+    expect(m.warning).toContain('En uge har 7 dage')
+  })
+
+  it('accepts every answer a week allows, including none and a part day', () => {
+    for (const days of [0, 2.5, 7]) {
+      const m = mode(days)
+      expect(m.invalid, String(days)).toBe(false)
+      expect(m.warning, String(days)).toBeNull()
+    }
+    // 81,6 km each way, twice a day, 5 days, 46 weeks, 6 employees, all of them in this mode.
+    expect(mode(5).kmPerYear).toBeCloseTo(81.6 * 2 * 5 * 46 * 6, 6)
+  })
+
+  it('treats a negative answer the same way', () => {
+    expect(mode(-1).invalid).toBe(true)
+  })
+
+  it('leaves an unanswered mode alone', () => {
+    const m = mode(null)
+    expect(m.invalid).toBe(false)
+    expect(m.kmPerYear).toBe(0)
+  })
+})
