@@ -353,6 +353,8 @@ fieldset {
 .tile {
   padding: var(--hl-sp-4) 0 0;
   border-top: var(--hl-rule-strong-w) solid var(--hl-rule-strong);
+  /* So the figure inside can ask how wide its own tile is. */
+  container-type: inline-size;
 }
 
 .tile.accent {
@@ -376,6 +378,26 @@ fieldset {
   font-weight: var(--hl-fw-bold);
   color: var(--hl-heading);
   font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* A long figure steps down so it stays inside the tile, but only where the tile is too narrow
+   to hold it: on a phone one tile fills the width and the figure keeps its full size. The digits
+   themselves never break. The widths are where the figure stops fitting, measured in the app. */
+@container (max-width: 215px) {
+  .tile.tight dd {
+    font-size: var(--hl-fs-h3);
+  }
+}
+
+@container (max-width: 260px) {
+  /* The unit drops to its own line at this width; the figure stays as large as it can. */
+  .tile.tighter dd {
+    font-size: var(--hl-fs-lg);
+  }
+}
+
+.tile .figure {
+  white-space: nowrap;
 }
 
 .tile .unit {

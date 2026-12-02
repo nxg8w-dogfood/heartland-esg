@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode 
 import { formatRange, sortPeriods, type FiscalPeriod } from './calc/periods'
 import { parseNumber } from './calc/parseNumber'
 import { formatFactor, formatNumber } from './format'
+import { tileSize } from './tileSize'
 
 export function Tile({
   label,
@@ -18,11 +19,12 @@ export function Tile({
   accent?: boolean
   note?: string
 }) {
+  const text = formatNumber(value, decimals)
   return (
-    <div className={accent ? 'tile accent' : 'tile'}>
+    <div className={['tile', accent ? 'accent' : '', tileSize(text)].filter(Boolean).join(' ')}>
       <dt>{label}</dt>
       <dd>
-        {formatNumber(value, decimals)} <span className="unit">{unit}</span>
+        <span className="figure">{text}</span> <span className="unit">{unit}</span>
         {note && <span className="sub">{note}</span>}
       </dd>
     </div>
