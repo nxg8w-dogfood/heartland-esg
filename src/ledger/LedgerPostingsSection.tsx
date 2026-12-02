@@ -13,6 +13,7 @@ import { Tile } from '../ui'
 import { FactorSearchSelect } from '../factors/FactorSearch'
 import { fitsAmount } from '../calc/factorSearch'
 import type { LedgerState } from './state'
+import { useManualHandling } from './useManualHandling'
 
 type Props = {
   category: number
@@ -49,6 +50,14 @@ export function LedgerPostingsSection({ category, classified, results, period, f
   const byLine = useMemo(() => new Map(results.map((r) => [r.line.id, r])), [results])
   const count = (s: PostingStatus) => mine.filter((c) => c.status === s).length
   const shown = mine.filter((c) => filter === 'all' || c.status === filter)
+  const setManual = (postingId: string, action: ManualAction | null) =>
+    setLedger((l) => {
+      const next = { ...l.manual }
+      if (action) next[postingId] = action
+      else delete next[postingId]
+      return { ...l, manual: next }
+    })
+  const manual = useManualHandling(factors, setManual)
   const factorName = (fid: string | null) => {
     const f = factors.find((x) => x.id === fid)
     return f ? `${f.name}${f.value === null ? ' (faktor mangler)' : ''}` : 'ingen faktor'
@@ -90,7 +99,8 @@ export function LedgerPostingsSection({ category, classified, results, period, f
                   <th scope="col">Status og regel</th>
                   <th scope="col">Faktor</th>
                   <th scope="col" className="num">tCO2e</th>
-                  <th scope="col"><span className="visually-hidden">Handling</span></th>
+                  <th scope="col">Manuel handling</th>
+                  <th scope="col"><span className="visually-hidden">Undtagelse</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -109,18 +119,11 @@ export function LedgerPostingsSection({ category, classified, results, period, f
                       </td>
                       <td>{c.status === 'excluded' ? '—' : factorName(c.factorId)}</td>
                       <td className="num">{r ? (r.pending ? <span className="pending">Afventer faktor</span> : formatNumber(r.tCO2e, 3)) : '—'}</td>
+                      <td>{manual.select(c)}</td>
                       <td>
                         <button type="button" className="link" data-posting={p.id} onClick={() => setEditing(c)}>
                           Undtagelse<span className="visually-hidden"> for postering {p.account}, {formatDate(p.date)}, {p.text}</span>
                         </button>
-                        {c.hit.kind === 'manual' && (
-                          <>
-                            {' '}
-                            <button type="button" className="link" onClick={() => setLedger((l) => { const manual = { ...l.manual }; delete manual[p.id]; return { ...l, manual } })}>
-                              Følg reglerne<span className="visually-hidden"> for postering {p.account}, {formatDate(p.date)}, {p.text}</span>
-                            </button>
-                          </>
-                        )}
                       </td>
                     </tr>
                   )

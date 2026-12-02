@@ -60,3 +60,31 @@ describe('LedgerPage postings', () => {
     expect(html).not.toContain('>Tag: ')
   })
 })
+
+describe('a posting left out by hand', () => {
+  // 210003 is an included account, so without an action the row shows its category and factor.
+  const onAccount = (id: string): Posting => ({ ...posting(id, 'Coupa Treasury'), account: '210003', accountName: 'IT, software' })
+
+  it('keeps no trace of the rule that applied until it was excluded', () => {
+    const p = onAccount('p1')
+    const before = render([p])
+    expect(before).toContain('kategori 1')
+
+    const after = render([p], undefined, {
+      ...emptyLedger,
+      manual: { p1: { postingId: 'p1', type: 'exclude', factorId: null, category: null, reason: 'Manuelt ekskluderet' } },
+    })
+    // The category and factor the account rule gave are no longer in force, so they are gone.
+    expect(after).toContain('Udeladt')
+    expect(after).not.toContain('kategori 1')
+    expect(after).not.toContain('Computer and Related Services')
+  })
+
+  it('still offers to put it back under the rules', () => {
+    const html = render([onAccount('p1')], undefined, {
+      ...emptyLedger,
+      manual: { p1: { postingId: 'p1', type: 'exclude', factorId: null, category: null, reason: 'Manuelt ekskluderet' } },
+    })
+    expect(html).toContain('Følg reglerne')
+  })
+})

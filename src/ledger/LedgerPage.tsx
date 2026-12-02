@@ -1,6 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { fitsAmount } from '../calc/factorSearch'
-import { FactorSearchList } from '../factors/FactorSearch'
+import { useId, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import { useManualHandling } from './useManualHandling'
 import { textRule } from './textRule'
 import { alreadyImported } from '../calc/duplicates'
 import type { Factor } from '../data/factors'
@@ -340,18 +339,6 @@ function PostingsSection({ classified, postings, setLedger, factors, onSaveRule 
     setDraft(null)
     requestAnimationFrame(() => document.getElementById(`${id}-${postingId}-rule`)?.focus())
   }
-  /** The posting whose factor is being picked, and where focus goes back to after */
-  const [picking, setPicking] = useState<ClassifiedPosting | null>(null)
-  const returnTo = useRef<string | null>(null)
-  const closePicker = () => {
-    returnTo.current = picking ? `${id}-${picking.posting.id}-m` : null
-    setPicking(null)
-  }
-  useEffect(() => {
-    if (picking || !returnTo.current) return
-    document.getElementById(returnTo.current)?.focus()
-    returnTo.current = null
-  }, [picking])
   const [filter, setFilter] = useState<PostingFilter>(emptyPostingFilter)
   const options = useMemo(() => filterOptions(classified), [classified])
   const values = useMemo(() => factorValues(factors), [factors])
@@ -360,11 +347,12 @@ function PostingsSection({ classified, postings, setLedger, factors, onSaveRule 
   const choice = (o: FilterOption) => <option key={o.value} value={o.value}>{o.label} ({o.count})</option>
   const setManual = (postingId: string, action: ManualAction | null) =>
     setLedger((l) => {
-      const manual = { ...l.manual }
-      if (action) manual[postingId] = action
-      else delete manual[postingId]
-      return { ...l, manual }
+      const next = { ...l.manual }
+      if (action) next[postingId] = action
+      else delete next[postingId]
+      return { ...l, manual: next }
     })
+  const manual = useManualHandling(factors, setManual)
 
   return (
     <section aria-labelledby={`${id}-heading`}>
@@ -491,31 +479,14 @@ function PostingsSection({ classified, postings, setLedger, factors, onSaveRule 
                     <span className="sub">
                       {[
                         hitLabel(c.hit),
-                        c.category ? `kategori ${c.category}` : '',
+                        // Once it is left out, the category and factor the old rule gave are not in
+                        // force; showing them reads as if the posting still counted somewhere.
+                        c.status !== 'excluded' && c.category ? `kategori ${c.category}` : '',
                         c.status !== 'excluded' && c.status !== 'untagged' ? (factors.find((f) => f.id === c.factorId)?.name ?? 'ingen faktor') : '',
                       ].filter(Boolean).join(' · ')}
                     </span>
                   </td>
-                  <td>
-                    <label className="visually-hidden" htmlFor={`${id}-${p.id}-m`}>Manuel handling for postering {p.account}, {p.date}</label>
-                    <select
-                      id={`${id}-${p.id}-m`}
-                      value={c.hit.kind === 'manual' ? (c.status === 'excluded' ? 'exclude' : c.factorId ?? '') : 'rules'}
-                      onChange={(e) => {
-                        const v = e.target.value
-                        if (v === 'rules') setManual(p.id, null)
-                        else if (v === 'exclude') setManual(p.id, { postingId: p.id, type: 'exclude', factorId: null, category: null, reason: 'Manuelt ekskluderet' })
-                        else if (v === 'search') setPicking(c)
-                      }}
-                    >
-                      <option value="rules">Følg reglerne</option>
-                      <option value="exclude">Ekskluder</option>
-                      {c.hit.kind === 'manual' && c.factorId && (
-                        <option value={c.factorId}>Tag: {factorLabel(factors, c.factorId)}</option>
-                      )}
-                      <option value="search">Tag med faktor…</option>
-                    </select>
-                  </td>
+                  <td>{manual.select(c)}</td>
                 </tr>
               )
             })}
@@ -523,44 +494,8 @@ function PostingsSection({ classified, postings, setLedger, factors, onSaveRule 
         </table>
       </div>
       {shown.length > PAGE && <p className="muted">Viser de første {PAGE} af {formatNumber(shown.length, 0)} posteringer. Brug filtrene for at indsnævre.</p>}
-      {picking && (
-        <FactorPicker
-          key={picking.posting.id}
-          posting={picking}
-          factors={factors}
-          onCancel={closePicker}
-          onPick={(factorId) => {
-            const p = picking.posting
-            setManual(p.id, { postingId: p.id, type: 'tag', factorId, category: picking.category ?? 1, reason: 'Manuelt tagget' })
-            closePicker()
-          }}
-        />
-      )}
+      {manual.picker}
     </section>
   )
 }
 
-const factorLabel = (factors: readonly Factor[], factorId: string) => {
-  const f = factors.find((x) => x.id === factorId)
-  return f ? `${f.name}, ${f.region}` : factorId
-}
-
-/** Picks the factor to tag one posting with, from the whole factor table. */
-function FactorPicker({ posting, factors, onPick, onCancel }: {
-  posting: ClassifiedPosting; factors: readonly Factor[]; onPick: (factorId: string) => void; onCancel: () => void
-}) {
-  const id = useId()
-  const p = posting.posting
-  return (
-    <section className="card" aria-labelledby={`${id}-h`} onKeyDown={(e) => { if (e.key === 'Escape') onCancel() }}>
-      <h3 id={`${id}-h`}>Tag med faktor</h3>
-      <p className="muted">
-        Postering {p.account}{p.date ? `, ${formatDate(p.date)}` : ''}{p.text ? `, ${p.text}` : ''}. Går forud for kontoreglen og alle andre regler.
-      </p>
-      <FactorSearchList factors={factors} fits={fitsAmount} misfit="Ikke pr. beløb" selectedId={posting.factorId ?? ''} onPick={onPick} />
-      <div className="actions">
-        <button type="button" className="secondary" onClick={onCancel}>Annullér</button>
-      </div>
-    </section>
-  )
-}
