@@ -1,5 +1,7 @@
 import { useId, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { useManualHandling } from './useManualHandling'
+import { FactorSearchList } from '../factors/FactorSearch'
+import { fitsAmount } from '../calc/factorSearch'
 import { textRule } from './textRule'
 import { alreadyImported } from '../calc/duplicates'
 import type { Factor } from '../data/factors'
@@ -353,6 +355,29 @@ function PostingsSection({ classified, postings, setLedger, factors, onSaveRule 
       return { ...l, manual: next }
     })
   const manual = useManualHandling(factors, setManual)
+  const { confirm, dialog: bulkDialog } = useConfirm()
+  /** Postings ticked for a bulk action, by id. Kept across filter changes, like a shopping basket. */
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const [bulkFactor, setBulkFactor] = useState(false)
+  const togglePicked = (postingId: string) =>
+    setPicked((s) => {
+      const next = new Set(s)
+      if (next.has(postingId)) next.delete(postingId)
+      else next.add(postingId)
+      return next
+    })
+  const allPicked = shown.length > 0 && shown.every((c) => picked.has(c.posting.id))
+  const setManyManual = (action: (c: ClassifiedPosting) => ManualAction | null) =>
+    setLedger((l) => {
+      const next = { ...l.manual }
+      for (const c of classified) {
+        if (!picked.has(c.posting.id)) continue
+        const a = action(c)
+        if (a) next[c.posting.id] = a
+        else delete next[c.posting.id]
+      }
+      return { ...l, manual: next }
+    })
 
   return (
     <section aria-labelledby={`${id}-heading`}>
@@ -435,11 +460,52 @@ function PostingsSection({ classified, postings, setLedger, factors, onSaveRule 
       <p className="muted" role="status">
         {isFiltered(filter) ? `${formatNumber(shown.length, 0)} af ${formatNumber(classified.length, 0)} posteringer passer på filtrene.` : `${formatNumber(classified.length, 0)} posteringer.`}
       </p>
+      {bulkDialog}
+      {picked.size > 0 && (
+        <div className="location-settings" role="group" aria-label="Handlinger for de valgte posteringer">
+          <p className="strong" role="status">{formatNumber(picked.size, 0)} valgt</p>
+          <button
+            type="button"
+            onClick={async () => {
+              if (picked.size > 200 && !(await confirm(`Ekskluder ${formatNumber(picked.size, 0)} posteringer?`))) return
+              setManyManual((c) => ({ postingId: c.posting.id, type: 'exclude', factorId: null, category: null, reason: 'Manuelt ekskluderet' }))
+              setPicked(new Set())
+            }}
+          >
+            Ekskluder
+          </button>{' '}
+          <button type="button" onClick={() => setBulkFactor(true)}>Tag med faktor…</button>{' '}
+          <button
+            type="button"
+            className="secondary"
+            onClick={async () => {
+              if (picked.size > 200 && !(await confirm(`Lad ${formatNumber(picked.size, 0)} posteringer følge reglerne igen?`))) return
+              setManyManual(() => null)
+              setPicked(new Set())
+            }}
+          >
+            Følg reglerne
+          </button>{' '}
+          <button type="button" className="link" onClick={() => setPicked(new Set())}>Ryd valg</button>
+        </div>
+      )}
+
       <div className="table-wrap">
         <table>
           <caption className="visually-hidden">Posteringer</caption>
           <thead>
             <tr>
+              <th scope="col">
+                <label className="visually-hidden" htmlFor={`${id}-all`}>
+                  Vælg alle {formatNumber(shown.length, 0)} posteringer, der passer på filtrene
+                </label>
+                <input
+                  id={`${id}-all`}
+                  type="checkbox"
+                  checked={allPicked}
+                  onChange={() => setPicked(allPicked ? new Set() : new Set(shown.map((c) => c.posting.id)))}
+                />
+              </th>
               <th scope="col">Dato</th>
               <th scope="col">Konto</th>
               <th scope="col">Leverandør og tekst</th>
@@ -453,6 +519,12 @@ function PostingsSection({ classified, postings, setLedger, factors, onSaveRule 
               const p = c.posting
               return (
                 <tr key={p.id}>
+                  <td>
+                    <label className="visually-hidden" htmlFor={`${id}-${p.id}-pick`}>
+                      Vælg postering {p.account}{p.date ? `, ${formatDate(p.date)}` : ''}{p.text ? `, ${p.text}` : ''}
+                    </label>
+                    <input id={`${id}-${p.id}-pick`} type="checkbox" checked={picked.has(p.id)} onChange={() => togglePicked(p.id)} />
+                  </td>
                   <td>{p.date ? formatDate(p.date) : <span className="pending">Mangler</span>}</td>
                   <td>{p.account}<span className="sub">{p.accountName}</span></td>
                   <td>
@@ -495,6 +567,29 @@ function PostingsSection({ classified, postings, setLedger, factors, onSaveRule 
       </div>
       {shown.length > PAGE && <p className="muted">Viser de første {PAGE} af {formatNumber(shown.length, 0)} posteringer. Brug filtrene for at indsnævre.</p>}
       {manual.picker}
+      {bulkFactor && (
+        <section className="card">
+          <h3>Tag {formatNumber(picked.size, 0)} posteringer med samme faktor</h3>
+          <p className="muted">
+            Faktoren sættes på hver af de valgte posteringer og går forud for kontoreglen og alle
+            andre regler. Kategorien beholder hver postering fra sin egen regel.
+          </p>
+          <FactorSearchList
+            factors={factors}
+            fits={fitsAmount}
+            misfit="Ikke pr. beløb"
+            selectedId=""
+            onPick={(factorId) => {
+              setManyManual((c) => ({ postingId: c.posting.id, type: 'tag', factorId, category: c.category ?? 1, reason: 'Manuelt tagget' }))
+              setPicked(new Set())
+              setBulkFactor(false)
+            }}
+          />
+          <div className="actions">
+            <button type="button" className="secondary" onClick={() => setBulkFactor(false)}>Annullér</button>
+          </div>
+        </section>
+      )}
     </section>
   )
 }

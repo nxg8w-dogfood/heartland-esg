@@ -88,3 +88,19 @@ describe('a posting left out by hand', () => {
     expect(html).toContain('Følg reglerne')
   })
 })
+
+describe('picking several postings at once', () => {
+  it('offers a tick box per posting and one for everything the filters leave', () => {
+    const html = render([posting('p1', 'Microsoft 365'), posting('p2', 'Coupa Treasury')])
+    expect(html).toContain('Vælg alle 2 posteringer, der passer på filtrene')
+    expect(html).toContain('Vælg postering 6200, 05.02.2025, Microsoft 365')
+    expect(html).toContain('Vælg postering 6200, 05.02.2025, Coupa Treasury')
+    expect(html.match(/type="checkbox"/g)?.length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('shows no bulk actions until something is picked', () => {
+    const html = render([posting('p1', 'Microsoft 365')])
+    expect(html).not.toContain('Handlinger for de valgte posteringer')
+    expect(html).not.toContain('valgt</p>')
+  })
+})
