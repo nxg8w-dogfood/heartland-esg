@@ -1,9 +1,14 @@
 /**
- * Kontoplan's own pages: the postings (import and the posting list), the ESG owner's rules, and
- * the company's exceptions. Each has an address under `#/kontoplan/`, like Faktorer's.
+ * Kontoplan's own pages: the posting list, importing a file, the approved rules, and the company's
+ * own exceptions. Each has an address under `#/kontoplan/`, like Faktorer's.
+ *
+ * Import is its own page because it is done a few times a year, while the posting list is read and
+ * worked in constantly: the file chooser and the list of past imports sat above the postings and
+ * pushed them down the page every time.
  */
 export const ledgerSubpages = [
   { id: 'posteringer', label: 'Posteringer' },
+  { id: 'import', label: 'Import' },
   { id: 'regler', label: 'Regler' },
   { id: 'undtagelser', label: 'Undtagelser' },
 ] as const
