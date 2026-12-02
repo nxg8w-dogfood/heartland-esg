@@ -65,6 +65,12 @@ export type ModeResult = {
   pending: boolean
   /** The answers cannot be true, so the mode counts nothing until they are corrected */
   invalid: boolean
+  /**
+   * People answered for this mode, but it contributes no kilometres: the distance or the office
+   * days are blank. The row reads 0 km and 0 tCO2e, and the survey total looks finished while
+   * their share of the commuting is missing from it.
+   */
+  unanswered: boolean
   warning: string | null
 }
 
@@ -81,6 +87,13 @@ export type SurveyResult = {
   /** tCO2e for a whole year, before scaling to the period */
   annualT: number
   total: number
+  /**
+   * Replies that belong to a mode contributing no kilometres, and their share of all replies.
+   * The share is what matters: one reply without a distance is a rounding error, 26 of 32 means
+   * four fifths of the commuting is absent from a total that looks finished.
+   */
+  unansweredRespondents: number
+  unansweredShare: number
 }
 
 export type Category7 = {
@@ -101,6 +114,20 @@ export const DAYS_IN_WEEK = 7
 
 const formatDays = (n: number) => n.toLocaleString('da-DK', { maximumFractionDigits: 2 })
 
+/** A mode gives no kilometres when either answer behind them is blank. */
+const isMissingAnswer = (answers: ModeAnswers | undefined) =>
+  !finiteOrZero(answers?.distanceKm) || !finiteOrZero(answers?.officeDaysPerWeek)
+
+/** Which of the two answers is missing, so the reader knows which box to fill in. */
+function missingAnswerWarning(answers: ModeAnswers | undefined): string {
+  const noDistance = !finiteOrZero(answers?.distanceKm)
+  const noDays = !finiteOrZero(answers?.officeDaysPerWeek)
+  const what = noDistance && noDays ? 'Afstand én vej og kontordage pr. uge mangler'
+    : noDistance ? 'Afstand én vej mangler'
+    : 'Kontordage pr. uge mangler'
+  return `${what}, så besvarelserne for dette transportmiddel giver 0 km og tæller ikke med i totalen.`
+}
+
 export function surveyResult(survey: Survey, factors: readonly Factor[], period: Period): SurveyResult {
   const totalRespondents = commutingModes.reduce((t, m) => t + finiteOrZero(survey.modes[m.id]?.respondents), 0)
   const employees = finiteOrZero(survey.employees)
@@ -117,11 +144,17 @@ export function surveyResult(survey: Survey, factors: readonly Factor[], period:
     // The mode counts nothing until the answer is corrected, rather than counting a wrong number.
     const days = finiteOrZero(answers?.officeDaysPerWeek)
     const invalid = days < 0 || days > DAYS_IN_WEEK
-    const warning = invalid
+    const invalidWarning = invalid
       ? `Kontordage pr. uge er ${formatDays(days)}. En uge har ${DAYS_IN_WEEK} dage, så tallet kan ikke passe — linjen tæller ikke med, før det er rettet.`
       : null
     const kmPerYear = invalid ? 0 : finiteOrZero(answers?.distanceKm) * 2 * days * weeks * modeShare * employees
     const kmInPeriod = kmPerYear * share
+    // Replies but no kilometres: a blank distance or no office days. `pending` does not catch it —
+    // that one needs km above zero — so the row reads 0 and the survey total looks finished. The
+    // test is the two blank answers, not kmPerYear === 0, which is also zero when the number of
+    // employees is missing — that has its own warning and is not this mode's answer to give.
+    const unanswered =
+      !invalid && finiteOrZero(answers?.respondents) > 0 && isMissingAnswer(answers)
     const factor = findFactor(factors, answers?.factorId ?? mode.factorId, survey.date)
     const factorValue = answers?.customFactor ?? factor?.value ?? null
     return {
@@ -135,14 +168,20 @@ export function surveyResult(survey: Survey, factors: readonly Factor[], period:
       tCO2e: (kmInPeriod * finiteOrZero(factorValue)) / 1000,
       pending: factorValue === null && kmInPeriod > 0,
       invalid,
-      warning,
+      unanswered,
+      warning: invalidWarning ?? (unanswered ? missingAnswerWarning(answers) : null),
     }
   })
 
   const replies = finiteOrZero(survey.responses)
+  const unansweredRespondents = modes
+    .filter((m) => m.unanswered)
+    .reduce((t, m) => t + finiteOrZero(m.answers?.respondents), 0)
   return {
     survey,
     modes,
+    unansweredRespondents,
+    unansweredShare: totalRespondents > 0 ? unansweredRespondents / totalRespondents : 0,
     totalRespondents,
     responseRate: survey.responses != null && employees > 0 ? (replies / employees) * 100 : null,
     year,
