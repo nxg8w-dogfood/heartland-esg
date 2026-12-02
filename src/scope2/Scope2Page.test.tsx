@@ -76,7 +76,7 @@ describe('a year Energinet has not published (ADR 0049)', () => {
   const in2026: Scope2Line = { id: 'l1', locationId: 'loc-1', kind: 'electricity', date: '2026-03-01', kWh: 1000 }
   const render2026 = (lines: Scope2Line[], locations: Location[] = [aarhus]) =>
     renderToStaticMarkup(
-      <Scope2Page period={{ start: '2026-01-01', end: '2026-12-31' }} factors={factors} locations={locations} setLocations={noop} lines={lines} setLines={noop} />,
+      <Scope2Page period={{ start: '2026-01-01', end: '2026-12-31' }} factors={factors} locations={locations} setLocations={noop} lines={lines} setLines={noop} ppas={[]} setPpas={noop} />,
     )
 
   it('names the location, the year and the year it borrowed from', () => {
@@ -95,7 +95,7 @@ describe('a year Energinet has not published (ADR 0049)', () => {
 
   it('says nothing for a year the declaration covers', () => {
     const html = renderToStaticMarkup(
-      <Scope2Page period={year2025} factors={factors} locations={[aarhus]} setLocations={noop} lines={[{ ...in2026, date: '2025-03-01' }]} setLines={noop} />,
+      <Scope2Page period={year2025} factors={factors} locations={[aarhus]} setLocations={noop} lines={[{ ...in2026, date: '2025-03-01' }]} setLines={noop} ppas={[]} setPpas={noop} />,
     )
     expect(html).not.toContain('Foreløbig')
   })
