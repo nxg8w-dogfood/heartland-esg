@@ -2,7 +2,7 @@ import { useId, type Dispatch, type ReactNode, type SetStateAction } from 'react
 import type { Factor } from '../data/factors'
 import type { Period } from '../calc/dates'
 import { surveyResult, type Category7, type CommutingModeId, type ModeAnswers, type Survey, type SurveyResult } from '../calc/commuting'
-import { formatFactor, formatNumber } from '../format'
+import { formatDate, formatFactor, formatNumber } from '../format'
 import { factorLabel } from '../factors/label'
 import { newId } from '../newId'
 import { NumberField } from '../ui'
@@ -108,6 +108,14 @@ function SurveyCard({ result, counted, factors, onChange, onModeChange, onDelete
   const id = useId()
   const { survey } = result
   const pendingModes = result.modes.filter((m) => m.pending)
+  // Which span the answers are being counted for, and where it came from. A survey saved before
+  // the span was recorded has none, and still stands for the calendar year of its date.
+  const recorded = Boolean(survey.coversFrom && survey.coversTo)
+  const coversNote = result.covers
+    ? recorded
+      ? `Svarene dækker ${formatDate(result.covers.start)}–${formatDate(result.covers.end)}.`
+      : `Dækker fra og til er ikke udfyldt, så svarene regnes for hele ${result.year} — angiv tidsrummet, hvis undersøgelsen dækker noget andet.`
+    : null
   return (
     <article className="card" aria-labelledby={`${id}-label`}>
       <div className="location-settings">
@@ -116,8 +124,16 @@ function SurveyCard({ result, counted, factors, onChange, onModeChange, onDelete
           <input id={`${id}-name`} value={survey.label} onChange={(e) => onChange({ label: e.target.value })} />
         </div>
         <div className="field">
-          <label htmlFor={`${id}-date`}>Dato</label>
+          <label htmlFor={`${id}-date`}>Dato <span className="optional">(hvornår den blev gennemført)</span></label>
           <input id={`${id}-date`} type="date" value={survey.date} onChange={(e) => onChange({ date: e.target.value })} />
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-covers-from`}>Dækker fra</label>
+          <input id={`${id}-covers-from`} type="date" value={survey.coversFrom ?? ''} onChange={(e) => onChange({ coversFrom: e.target.value || null })} />
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-covers-to`}>Dækker til</label>
+          <input id={`${id}-covers-to`} type="date" value={survey.coversTo ?? ''} onChange={(e) => onChange({ coversTo: e.target.value || null })} />
         </div>
         <NumberField label="Antal medarbejdere" value={survey.employees} onCommit={(v) => onChange({ employees: v })} />
         <NumberField
@@ -133,9 +149,10 @@ function SurveyCard({ result, counted, factors, onChange, onModeChange, onDelete
           </button>
         </div>
       </div>
+      {coversNote && <p className="muted">{coversNote}</p>}
       {!counted && (
         <p className="warning">
-          Undersøgelsen gælder for {result.year ?? 'et ukendt år'}, som ligger uden for perioden, så den
+          Undersøgelsen dækker {result.covers ? `${formatDate(result.covers.start)}–${formatDate(result.covers.end)}` : 'et ukendt tidsrum'}, som ligger uden for perioden, så den
           tæller ikke med. Tallene herunder viser kun hele året.
         </p>
       )}

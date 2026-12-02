@@ -62,6 +62,24 @@ export function yearShare(year: number, period: Period): number {
   return to < from ? 0 : daysBetween(from, to) / daysBetween(yearStart, yearEnd)
 }
 
+/**
+ * The share of a year that a span covers inside a period: the days the two have in common,
+ * over the days in the calendar year the span starts in. A span that is exactly a calendar year
+ * gives the same answer as `yearShare`, so an annual rate scales the same way either way.
+ */
+export function spanShare(span: Period, period: Period): number {
+  const from = Math.max(dayValue(span.start), dayValue(period.start))
+  const to = Math.min(dayValue(span.end), dayValue(period.end))
+  const spanStart = dayValue(span.start)
+  if ([from, to, spanStart].some(Number.isNaN) || to < from) return 0
+  const year = new Date(spanStart).getUTCFullYear()
+  return daysBetween(from, to) / daysBetween(Date.UTC(year, 0, 1), Date.UTC(year, 11, 31))
+}
+
+/** Whether two spans share at least one day. */
+export const spansOverlap = (a: Period, b: Period) =>
+  dayValue(a.start) <= dayValue(b.end) && dayValue(b.start) <= dayValue(a.end)
+
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
 /**

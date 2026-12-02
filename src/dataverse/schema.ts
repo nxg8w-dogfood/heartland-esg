@@ -224,6 +224,9 @@ export const tables: readonly Table[] = [
     columns: [
       company,
       date('dato', 'Dato', true),
+      // What the answers describe, which is not when they were given (ADR 0050).
+      date('daekkerfra', 'Dækker fra'),
+      date('daekkertil', 'Dækker til'),
       { kind: 'integer', name: n('medarbejdere'), label: 'Medarbejdere', min: 0, max: 1_000_000 },
       { kind: 'integer', name: n('besvarelser'), label: 'Besvarelser', min: 0, max: 1_000_000 },
       decimal('arbejdsuger', 'Arbejdsuger pr. år'),
