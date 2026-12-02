@@ -42,6 +42,7 @@ function richAccount(): AccountData {
       'f-s2-fjernvarme-lokal': { kind: 'manual', value: 0.08, source: 'HOFOR 2025', date: '2026-03-01' },
       'f-s2-el-dk-2026': { kind: 'api', providerId: 'energinet-eds', value: 0.06, fetchedAt: '2026-10-01T10:00:00Z', request: 'Declaration 2026' },
     },
+    addedFactorYears: [{ id: 'fy-a', family: 'el-kommune-751-location', year: 2026, value: 0.0712, source: 'Elmiks årsdeklaration 2026' }],
     relevance: { ...base.relevance, 4: { relevant: true, reason: 'Fragt af varer' } },
     deflation: {
       ...noDeflation,
@@ -262,7 +263,7 @@ function richAccount2(): AccountData {
     scope1Lines: re(a.scope1Lines).map((l) => (l.vehicleId ? { ...l, vehicleId: `${l.vehicleId}-2` } : l)),
     scope2Lines: re(a.scope2Lines).map((l) => ({ ...l, locationId: 'loc-1-2' })),
     cat1Lines: re(a.cat1Lines), cat4Lines: re(a.cat4Lines), cat4SpendLines: re(a.cat4SpendLines), cat5Lines: re(a.cat5Lines), cat6Lines: re(a.cat6Lines),
-    surveys: re(a.surveys), investments: re(a.investments),
+    surveys: re(a.surveys), investments: re(a.investments), addedFactorYears: re(a.addedFactorYears),
     ledger: { imports: re(a.ledger.imports), postings: re(a.ledger.postings).map((p) => ({ ...p, importId: 'imp-a-2' })), rules: re(a.ledger.rules), disabledRules: re(a.ledger.disabledRules), ownRules: a.ledger.ownRules.map((r) => ({ ...r, rowId: `${r.rowId}-2` })), manual: {} },
   }
 }

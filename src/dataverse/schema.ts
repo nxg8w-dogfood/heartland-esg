@@ -279,6 +279,19 @@ export const tables: readonly Table[] = [
     ],
   },
   {
+    name: n('faktoraar'),
+    label: 'Faktorår',
+    pluralLabel: 'Faktorår',
+    description: 'Et år, virksomheden selv har tilføjet til en faktorserie, fordi den indbyggede tabel endnu ikke har året (ADR 0052).',
+    primary: { name: n('familie'), label: 'Familie', maxLength: 100, required: true },
+    columns: [
+      company,
+      { kind: 'integer', name: n('aar'), label: 'År', min: 1990, max: 2100 },
+      decimal('faktoraarvaerdi', 'Værdi'),
+      text('faktoraarkilde', 'Kildeangivelse', 400),
+    ],
+  },
+  {
     name: n('faktorkilde'),
     label: 'Faktorkilde',
     pluralLabel: 'Faktorkilder',
@@ -495,6 +508,7 @@ export const accountStorage: Record<keyof AccountData, { table: string; note?: s
   locations: { table: n('lokation') },
   scope2Lines: { table: n('linje') },
   factorSources: { table: n('faktorkilde') },
+  addedFactorYears: { table: n('faktoraar') },
   relevance: { table: n('relevans') },
   category3Params: { table: n('klimaregnskab') },
   cat1Lines: { table: n('linje') },

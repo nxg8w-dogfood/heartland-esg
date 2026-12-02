@@ -63,6 +63,11 @@
           "logicalName": "hlesg_investering",
           "isHidden": false
         },
+        "faktor_r": {
+          "entitySetName": "hlesg_faktoraars",
+          "logicalName": "hlesg_faktoraar",
+          "isHidden": false
+        },
         "faktorkilder": {
           "entitySetName": "hlesg_faktorkildes",
           "logicalName": "hlesg_faktorkilde",

@@ -17,6 +17,7 @@ import { noDeflation, type Deflation, type SpendLine } from '../calc/spend'
 import { factors } from '../data/factors'
 import { factorPublications } from '../data/factorPublications'
 import type { FactorSourceChoice, FactorSources } from '../calc/factorSources'
+import type { AddedFactorYear } from '../calc/factorYears'
 import { emptyLedger, type LedgerState } from '../ledger/state'
 import { toHandling } from '../calc/spendRules'
 import { migrateRuleEdits, type OwnPostingRule, type PostingRuleEdit } from '../calc/ledger'
@@ -43,6 +44,8 @@ export type AccountData = {
   ppas: Ppa[]
   /** Where each factor's value comes from, by factor id; missing means the built-in table */
   factorSources: FactorSources
+  /** Years added to a factor family by hand, when the table has not got that year yet (ADR 0052) */
+  addedFactorYears: AddedFactorYear[]
   relevance: Relevance
   category3Params: Category3Params
   cat1Lines: SpendLine[]
@@ -68,6 +71,7 @@ export function emptyAccount(): AccountData {
     ppas: [],
     scope2Lines: [],
     factorSources: {},
+    addedFactorYears: [],
     relevance: defaultRelevance(),
     category3Params: defaultCategory3Params(factors),
     cat1Lines: [],
@@ -197,6 +201,13 @@ export function parseAccount(input: unknown): LoadResult {
         reference: typeof a.reference === 'string' ? a.reference : '',
       })),
     factorSources,
+    // A year for a family the app does not know, or for a year the table already publishes, is
+    // nothing the app can use: withAddedYears ignores it, so it is dropped on the way in.
+    addedFactorYears: list<AddedFactorYear>(input.addedFactorYears, (y) =>
+      typeof y.family === 'string' && factors.some((f) => f.family === y.family) &&
+      typeof y.year === 'number' && Number.isInteger(y.year) && y.year >= 1990 && y.year <= 2100 &&
+      typeof y.value === 'number' && Number.isFinite(y.value) && y.value >= 0)
+      .map((y) => ({ ...y, source: typeof y.source === 'string' ? y.source : '' })),
     relevance: isObject(input.relevance) ? { ...base.relevance, ...(input.relevance as Relevance) } : base.relevance,
     category3Params: isObject(input.category3Params) && typeof input.category3Params.gridLoss === 'number' && typeof input.category3Params.wttRatio === 'number'
       ? { gridLoss: input.category3Params.gridLoss, wttRatio: input.category3Params.wttRatio }

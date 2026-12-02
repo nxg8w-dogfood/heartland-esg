@@ -13,6 +13,7 @@ import type { ActivityLine } from '../../calc/activity'
 import type { Survey } from '../../calc/commuting'
 import type { FactorSourceChoice } from '../../calc/factorSources'
 import type { Investment } from '../../calc/investments'
+import type { AddedFactorYear } from '../../calc/factorYears'
 import type { Ppa } from '../../calc/ppa'
 import { migrateRuleEdits, type DisabledRule, type ImportBatch, type ManualAction, type OwnPostingRule, type Posting, type PostingRuleEdit, type Rule } from '../../calc/ledger'
 import { toHandling } from '../../calc/spendRules'
@@ -109,6 +110,12 @@ export function toRows(group: GroupData): Rows {
     }
     for (const i of a.investments) put(c('investering'), i.id, investmentRow(id, i))
     for (const ppa of a.ppas) put(c('ppa'), ppa.id, ppaRow(id, ppa))
+    for (const y of a.addedFactorYears) {
+      put(c('faktoraar'), y.id, {
+        [COMPANY]: id, [c('familie')]: y.family, [c('aar')]: y.year,
+        [c('faktoraarvaerdi')]: y.value, [c('faktoraarkilde')]: s(y.source),
+      })
+    }
     for (const [factorId, choice] of Object.entries(a.factorSources)) {
       if (choice.kind === 'builtin') continue
       put(c('faktorkilde'), naturalKey(id, factorId), factorSourceRow(id, factorId, choice))
@@ -335,6 +342,12 @@ export function fromRows(rows: Rows, view: { activeCompanyId?: string; activePer
           coveredKWh: num(r[c('daekketkwh')]), factorValue: num(r[c('ppafaktor')]), reference: str(r[c('ppakilde')]),
         })).sort((x, y) => x.from.localeCompare(y.from) || x.id.localeCompare(y.id)),
         factorSources: Object.fromEntries(of(c('faktorkilde'), id).map(([, r]) => [str(r[c('faktorid')]), factorSourceFrom(r)])),
+        addedFactorYears: of(c('faktoraar'), id).map(([key, r]): AddedFactorYear => ({
+          // Both are written on every row, so a blank one is a row Dataverse has not got; zero
+          // keeps the shape and the account parser drops a year the app cannot use.
+          id: key, family: str(r[c('familie')]), year: num(r[c('aar')]) ?? 0,
+          value: num(r[c('faktoraarvaerdi')]) ?? 0, source: str(r[c('faktoraarkilde')]),
+        })).sort((x, y) => x.family.localeCompare(y.family) || x.year - y.year),
         relevance: { ...defaultRelevance(), ...Object.fromEntries(of(c('relevans'), id).map(([, r]) => [num(r[c('kategori')]), { relevant: r[c('relevant')] === true, reason: str(r[c('begrundelse')]) }])) },
         deflation: {
           ...noDeflation,
@@ -502,7 +515,7 @@ export type Operation =
   | { kind: 'delete'; table: string; key: string }
 
 /** Parents before children when creating, children before parents when deleting. */
-const ORDER = [c('koncern'), c('virksomhed'), c('ejerandel'), c('klimaregnskab'), c('regnskabsperiode'), c('lokation'), c('koeretoej'), c('linje'), c('pendling'), c('investering'), c('faktorkilde'), c('relevans'), c('indekspunkt'), c('prisaar'), c('import'), c('postering'), c('regel')]
+const ORDER = [c('koncern'), c('virksomhed'), c('ejerandel'), c('klimaregnskab'), c('regnskabsperiode'), c('lokation'), c('koeretoej'), c('linje'), c('pendling'), c('investering'), c('faktorkilde'), c('faktoraar'), c('relevans'), c('indekspunkt'), c('prisaar'), c('import'), c('postering'), c('regel')]
 
 const same = (x: Value | undefined, y: Value | undefined) => (x ?? null) === (y ?? null)
 
