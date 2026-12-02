@@ -4,7 +4,7 @@
 // picked: a ledger posting is an amount, so it takes a factor per unit of money.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { factorRegions, factorYear, factorsInRegion, oneOfEachFamily, searchFactors } from '../calc/factorSearch'
+import { emptyFactorFilter, factorFacets, factorRegions, factorYear, factorsInRegion, factorsMatching, oneOfEachFamily, searchFactors, type FactorFilter } from '../calc/factorSearch'
 import type { Factor } from '../data/factors'
 import { formatFactor, formatNumber } from '../format'
 import { factorLabel } from './label'
@@ -29,12 +29,17 @@ export function FactorSearchList({ factors, fits, misfit, selectedId, onPick }: 
   useEffect(() => search.current?.focus(), [])
   const [query, setQuery] = useState('')
   const [region, setRegion] = useState('')
+  const [filter, setFilter] = useState<FactorFilter>(emptyFactorFilter)
+  const set = (patch: Partial<FactorFilter>) => setFilter((f) => ({ ...f, ...patch }))
   const offered = useMemo(() => oneOfEachFamily(factors), [factors])
   const regions = useMemo(() => factorRegions(offered), [offered])
+  // The dropdowns offer what the table holds, not what this search has narrowed to, so a choice
+  // never empties the list it came from.
+  const facets = useMemo(() => factorFacets(offered), [offered])
   const found = useMemo(() => {
-    const hits = searchFactors(factorsInRegion(offered, region), query)
+    const hits = searchFactors(factorsMatching(factorsInRegion(offered, region), filter, factors), query)
     return [...hits.filter(fits), ...hits.filter((f) => !fits(f))]
-  }, [offered, region, query, fits])
+  }, [offered, factors, region, filter, query, fits])
   const usable = found.filter(fits).length
 
   return (
@@ -52,6 +57,35 @@ export function FactorSearchList({ factors, fits, misfit, selectedId, onPick }: 
             {regions.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
         </div>
+        <div className="field">
+          <label htmlFor={`${id}-source`}>Kilde</label>
+          <select id={`${id}-source`} value={filter.source} onChange={(e) => set({ source: e.target.value })} aria-describedby={`${id}-count`}>
+            <option value="">Alle kilder</option>
+            {facets.sources.map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-unit`}>Enhed</label>
+          <select id={`${id}-unit`} value={filter.unit} onChange={(e) => set({ unit: e.target.value })} aria-describedby={`${id}-count`}>
+            <option value="">Alle enheder</option>
+            {facets.units.map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-year`}>Faktorår</label>
+          <select id={`${id}-year`} value={filter.year} onChange={(e) => set({ year: e.target.value })} aria-describedby={`${id}-count`}>
+            <option value="">Alle år</option>
+            {facets.years.map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        </div>
+        <button
+          type="button"
+          className="secondary"
+          disabled={query === '' && region === '' && filter.source === '' && filter.unit === '' && filter.year === ''}
+          onClick={() => { setQuery(''); setRegion(''); setFilter(emptyFactorFilter); search.current?.focus() }}
+        >
+          Nulstil filtre
+        </button>
       </div>
       <p id={`${id}-count`} className="muted" role="status">
         {usable === 0 ? 'Ingen faktorer, der kan bruges her, passer.' : `${formatNumber(usable, 0)} ${usable === 1 ? 'faktor kan' : 'faktorer kan'} bruges her.`}

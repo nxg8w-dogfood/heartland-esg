@@ -15,6 +15,28 @@ const factors = [
 ]
 const list = () => renderToStaticMarkup(<FactorSearchList factors={factors} fits={fitsAmount} misfit="Ikke pr. beløb" selectedId="obs-se" onPick={() => {}} />)
 
+describe('FactorSearchList filters', () => {
+  it('offers a dropdown for every column but the number', () => {
+    const html = list()
+    for (const label of ['Land/område', 'Kilde', 'Enhed', 'Faktorår']) {
+      expect(html, label).toContain(`>${label}</label>`)
+    }
+    // The factor itself is read down the column, not picked from a list.
+    for (const all of ['Alle kilder', 'Alle enheder', 'Alle år']) expect(html, all).toContain(all)
+    expect(html).toContain('Nulstil filtre')
+  })
+
+  it('offers what the table holds, each once, newest year first', () => {
+    const html = list()
+    // Two EXIOBASE factors, one source option.
+    expect(html.match(/<option value="EXIOBASE">/g)).toHaveLength(1)
+    expect(html.indexOf('<option value="2025">')).toBeLessThan(html.indexOf('<option value="2021">'))
+    for (const unit of ['kg CO2e/EUR', 'kg CO2e/liter', 'kg CO2e/GBP']) {
+      expect(html, unit).toContain(`<option value="${unit}">`)
+    }
+  })
+})
+
 describe('FactorSearchList', () => {
   it('lists every factor with source, name, value, unit and year', () => {
     const html = list()

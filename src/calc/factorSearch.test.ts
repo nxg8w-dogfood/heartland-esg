@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { factorRegions, factorYear, factorsInRegion, fitsAmount, oneOfEachFamily, searchFactors } from './factorSearch'
+import type { Factor } from '../data/factors'
+import { emptyFactorFilter, factorFacets, factorsMatching, factorRegions, type FactorFilter, factorYear, factorsInRegion, fitsAmount, oneOfEachFamily, searchFactors } from './factorSearch'
 
 const f = (name: string, source: string, region: string) => ({ name, source, region })
 const list = [
@@ -77,5 +78,29 @@ describe('oneOfEachFamily, fitsAmount and factorYear', () => {
     expect(factorYear(grid[1])).toBe('2025')
     expect(factorYear(grid[0], grid)).toBe('2024–2026')
     expect(factorYear({ ...base, id: 'x', source: 'Brugerangivet' })).toBeNull()
+  })
+})
+
+describe('the search dropdowns', () => {
+  const some: Factor[] = [
+    { id: 'a', scope: 'Scope 3', category: 'Kat 1', name: 'Air transport services', region: 'Danmark', unit: 'kg CO2e/EUR', value: 0.4696, source: 'EXIOBASE, kg CO2e pr. EUR, faktorår 2021', reference: '', method: 'spend', priceYear: 2021 },
+    { id: 'b', scope: 'Scope 3', category: 'Kat 1', name: 'Computer and Related Services', region: 'Danmark', unit: 'kg CO2e/EUR', value: 0.1086, source: 'EXIOBASE, kg CO2e pr. EUR, faktorår 2021', reference: '', method: 'spend', priceYear: 2021 },
+    { id: 'c', scope: 'Scope 1', category: 'Mobil', name: 'Diesel', region: 'UK/generisk', unit: 'kg CO2e/liter', value: 2.57, source: 'BEIS GHG Conversion Factors 2025', reference: '', validFrom: '2025-01-01' },
+  ]
+
+  it('offers each source, unit and year once, newest year first', () => {
+    const f = factorFacets(some)
+    expect(f.sources).toEqual(['BEIS GHG Conversion Factors 2025', 'EXIOBASE, kg CO2e pr. EUR, faktorår 2021'])
+    expect(f.units).toEqual(['kg CO2e/EUR', 'kg CO2e/liter'])
+    expect(f.years).toEqual(['2025', '2021'])
+  })
+
+  it('narrows by each one, and by all of them together', () => {
+    const ids = (f: Partial<FactorFilter>) => factorsMatching(some, { ...emptyFactorFilter, ...f }, some).map((x) => x.id)
+    expect(ids({})).toEqual(['a', 'b', 'c'])
+    expect(ids({ unit: 'kg CO2e/liter' })).toEqual(['c'])
+    expect(ids({ year: '2021' })).toEqual(['a', 'b'])
+    expect(ids({ source: 'BEIS GHG Conversion Factors 2025' })).toEqual(['c'])
+    expect(ids({ year: '2021', unit: 'kg CO2e/liter' })).toEqual([])
   })
 })
