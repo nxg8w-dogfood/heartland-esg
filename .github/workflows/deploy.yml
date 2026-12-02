@@ -122,7 +122,7 @@ jobs:
             exit 0
           fi
           if ! npm run --silent dataverse:check -- --url "$DATAVERSE_URL"; then
-            echo "::error::$TARGET is missing tables or columns the app reads, so it would fail to load. Nothing was deployed. Run npm run dataverse:apply against it first."
+            echo "::error::$TARGET is missing tables or columns the app reads, so it would fail to load. Nothing was deployed. Catch it up with Actions -> dataverse-apply -> Run workflow for $TARGET, then re-run this deploy. See docs/deploy.md."
             exit 1
           fi
 
