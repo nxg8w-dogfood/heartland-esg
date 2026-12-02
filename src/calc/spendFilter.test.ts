@@ -74,6 +74,16 @@ describe('filterSpendRows', () => {
 })
 
 describe('spendFilterOptions', () => {
+  it('names the account number for a row that came from the ledger', () => {
+    // Line asked for this: a posting is looked up by its account, so "210003 — IT, software".
+    const fromLedger = row('r9', { description: 'Bloomberg' }, group('konto-210003', 'IT, software', 'Computer and Related Services'))
+    const unknown = row('r10', {}, group('konto-ukendt', 'Konto ', ''))
+    expect(spendFilterOptions([fromLedger, unknown]).groups).toEqual([
+      { value: 'konto-210003', label: '210003 — IT, software', count: 1 },
+      { value: 'konto-ukendt', label: 'Konto ', count: 1 },
+    ])
+  })
+
   it('lists each type, status and source once, with counts', () => {
     const o = spendFilterOptions(all)
     expect(o.groups).toEqual([

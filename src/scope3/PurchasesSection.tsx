@@ -44,7 +44,7 @@ export function PurchasesSection({ cat1, lines, setLines, factors, defaultDate }
       )}
 
       {cat1.lines.length > 0 && (
-        <SpendFilterFields filter={filter} setFilter={setFilter} options={options} groupLabel="Indkøbstype" shown={shown.length} total={cat1.lines.length} />
+        <SpendFilterFields filter={filter} setFilter={setFilter} options={options} groupLabel="Finanskonto" shown={shown.length} total={cat1.lines.length} />
       )}
 
       {cat1.lines.length > 0 && (
@@ -54,7 +54,7 @@ export function PurchasesSection({ cat1, lines, setLines, factors, defaultDate }
             <thead>
               <tr>
                 <th scope="col">Dato</th>
-                <th scope="col">Indkøbstype</th>
+                <th scope="col">Finanskonto</th>
                 <th scope="col">Beskrivelse</th>
                 <th scope="col" className="num">Beløb i perioden</th>
                 <th scope="col" className="num">I faktorens valuta</th>

@@ -79,7 +79,10 @@ export function spendFilterOptions(rows: readonly (SpendResult & { source?: stri
   const statuses = new Map<string, SpendOption>()
   const sources = new Map<string, SpendOption>()
   for (const r of rows) {
-    tally(groups, r.group.id, r.group.label)
+    // A row from the ledger is grouped by its account (konto-210003), so the dropdown names the
+    // account number too: that is what the reader looks a posting up by.
+    const account = /^konto-(.+)$/.exec(r.group.id)?.[1]
+    tally(groups, r.group.id, account && account !== 'ukendt' ? `${account} — ${r.group.label}` : r.group.label)
     const s = spendRowStatus(r)
     tally(statuses, s, spendRowStatusLabels[s])
     if (r.source) tally(sources, r.source, r.source === 'ledger' ? 'Fra kontoplan' : 'Indtastet')
