@@ -4,7 +4,7 @@ import { factorPublications } from '../data/factorPublications'
 import { municipalities, municipality } from '../data/municipalities'
 import { normaliseMunicipalityCode } from '../utility/eloverblik'
 import { addressKey, matchingLocation, newLocationsFor, shareMunicipalities } from '../utility/newLocations'
-import { gridFamilyFor, gridFamilyOn, scope2Line, type Location } from './scope2'
+import { gridFamilyFor, gridFamilyOn, scope2Line, scope2Summary, type Location } from './scope2'
 
 const location = (overrides: Partial<Location> = {}): Location => ({
   id: 'hq',
@@ -78,8 +78,14 @@ describe('grid mix by price area', () => {
   it("uses the municipality's own factor, then the area's, then the national average, by date", () => {
     const aarhus = location({ municipalityCode: '751', gridFamily: 'el-dk1-location' })
     expect(gridFamilyOn(aarhus, factors, '2025-06-01')).toBe('el-kommune-751-location')
-    expect(gridFamilyOn(aarhus, factors, '2026-06-01')).toBe('el-dk1-location')
-    expect(gridFamilyOn(aarhus, factors, '2036-06-01')).toBe('el-dk-location')
+    // 2026: Energinet's municipal declaration is not out yet, so Aarhus keeps its own series and
+    // carries 2025 forward rather than flipping to DK1 mid-year (ADR 0049).
+    expect(gridFamilyOn(aarhus, factors, '2026-06-01')).toBe('el-kommune-751-location')
+    // 2036: the municipal series stopped a decade back, so it is discontinued, not late, and
+    // Aarhus falls through to DK1 — which published through 2035 and may carry one year.
+    expect(gridFamilyOn(aarhus, factors, '2036-06-01')).toBe('el-dk1-location')
+    // 2037: neither series is within a year of its last, so the national average, as before.
+    expect(gridFamilyOn(aarhus, factors, '2037-06-01')).toBe('el-dk-location')
     expect(gridFamilyOn(location({ municipalityCode: null }), factors, '2025-06-01')).toBe('el-dk-location')
     expect(gridFamilyOn(location({ municipalityCode: '999' }), factors, '2025-06-01')).toBe('el-dk-location')
     // Saved before municipalities: the stored family, as before.
@@ -103,11 +109,30 @@ describe('grid mix by price area', () => {
     expect(r.locationParts.map((p) => p.factor?.id)).toEqual(['f-s2-el-kommune-751-2024', 'f-s2-el-kommune-751-2025'])
   })
 
-  it("splits a bill into the municipality's last year and the price area's next", () => {
+  it("keeps a bill on the municipality's own series across the year it has not published (ADR 0049)", () => {
+    // Used to split into the municipality's 2025 and DK1's 2026, which flipped the location's whole
+    // basis in January and read as a silent correction. Now the series carries 2025 into 2026 and
+    // the result says which year it borrowed, so the reader knows the figure is provisional.
     const line = { id: 'l', locationId: 'hq', kind: 'electricity' as const, date: '2025-12-01', dateTo: '2026-01-31', kWh: 62 }
     const r = scope2Line(line, location({ municipalityCode: '751', gridFamily: 'el-dk1-location' }), factors, { start: '2025-01-01', end: '2026-12-31' })
-    expect(r.locationParts.map((p) => [p.factor?.id, p.kWh])).toEqual([['f-s2-el-kommune-751-2025', 31], ['f-s2-el-dk1-2026', 31]])
-    expect(r.locationParts[1].factor?.family).toBe('el-dk1-location')
+    expect(r.locationParts.map((p) => [p.factor?.id, p.kWh])).toEqual([['f-s2-el-kommune-751-2025', 62]])
+    expect(r.carriedYears.map((c) => [c.year, c.factor.id])).toEqual([[2026, 'f-s2-el-kommune-751-2025']])
+  })
+
+  it('says nothing about a carry-forward when every year is published', () => {
+    const line = { id: 'l', locationId: 'hq', kind: 'electricity' as const, date: '2024-12-01', dateTo: '2025-01-31', kWh: 62 }
+    const r = scope2Line(line, location({ municipalityCode: '751', gridFamily: 'el-dk1-location' }), factors, { start: '2024-01-01', end: '2025-12-31' })
+    expect(r.carriedYears).toEqual([])
+  })
+
+  it('reports the carry-forward once per location and year on the summary', () => {
+    const loc = { ...location({ municipalityCode: '751', gridFamily: 'el-dk1-location' }), id: 'hq' }
+    const lines = [
+      { id: 'a', locationId: 'hq', kind: 'electricity' as const, date: '2026-01-01', dateTo: '2026-06-30', kWh: 10 },
+      { id: 'b', locationId: 'hq', kind: 'electricity' as const, date: '2026-07-01', dateTo: '2026-12-31', kWh: 10 },
+    ]
+    const s = scope2Summary([loc], lines, factors, { start: '2026-01-01', end: '2026-12-31' })
+    expect(s.carried.map((c) => [c.location.id, c.year, c.factor.id])).toEqual([['hq', 2026, 'f-s2-el-kommune-751-2025']])
   })
 })
 
