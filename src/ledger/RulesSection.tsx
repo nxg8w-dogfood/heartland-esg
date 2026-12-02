@@ -499,6 +499,8 @@ function blankOwnRule(rules: readonly EffectivePostingRule[]): OwnPostingRule {
   const last = rules.reduce((p, r) => Math.max(p, r.priority), 0)
   return {
     id: `E${Math.max(0, ...taken) + 1}`,
+    // The storage record needs a GUID of its own; the E-number is the rule's id, not its key.
+    rowId: newId(),
     // After every seeded rule by default: an own rule should not silently pre-empt an approved one.
     priority: last + 1,
     searchWord: '', appliesTo: null, handling: 'exclude', factorCode: null, factorId: null, moveTo: null,

@@ -18,7 +18,7 @@ import { factorPublications } from '../data/factorPublications'
 import type { FactorSourceChoice, FactorSources } from '../calc/factorSources'
 import { emptyLedger, type LedgerState } from '../ledger/state'
 import { toHandling } from '../calc/spendRules'
-import { migrateRuleEdits, type DisabledRule, type OwnPostingRule, type PostingRuleEdit } from '../calc/ledger'
+import { migrateRuleEdits, type OwnPostingRule, type PostingRuleEdit } from '../calc/ledger'
 import { defaultLocation } from '../scope2/defaultLocation'
 import { defaultRelevance, type Relevance } from '../scope3/relevance'
 import { newId } from '../newId'
@@ -91,13 +91,12 @@ const isIsoDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-
  * lines of an unknown type, and Scope 2 lines for a location that doesn't exist are dropped.
  */
 /**
- * Changes to approved rules written under ADR 0018, read from older data. Each becomes the
- * approved rule switched off plus an own rule in its place (ADR 0046), so nothing reclassifies.
- * Ids are Mn, colliding with neither the approved Rn nor an own En.
+ * Changes to approved rules written under ADR 0018, read from older data. Each becomes an own
+ * rule standing in the approved rule's place (ADR 0046), so nothing reclassifies.
  */
-function migratedEdits(edits: readonly PostingRuleEdit[]): { disabled: DisabledRule[]; own: OwnPostingRule[] } {
+function migratedEdits(edits: readonly PostingRuleEdit[]): OwnPostingRule[] {
   // One change per rule, as before: a later one for the same rule replaced an earlier one.
-  return migrateRuleEdits([...new Map(edits.map((e) => [e.ruleId, e])).values()], (n) => `M${n}`)
+  return migrateRuleEdits([...new Map(edits.map((e) => [e.ruleId, e])).values()])
 }
 
 export function parseAccount(input: unknown): LoadResult {
@@ -218,12 +217,11 @@ export function parseAccount(input: unknown): LoadResult {
       rules: list(ledgerIn.rules, (r) => Array.isArray(r.conditions)),
       // Changes written before ADR 0046 become a switched-off rule plus an own rule in its place.
       disabledRules: [
-        ...migrated.disabled,
         ...list<LedgerState['disabledRules'][number]>(ledgerIn.disabledRules, (d) => typeof d.ruleId === 'string' && d.ruleId !== '')
           .map((d) => ({ id: d.id, ruleId: d.ruleId, reason: typeof d.reason === 'string' ? d.reason : '', editedOn: typeof d.editedOn === 'string' ? d.editedOn : '' })),
       ],
       // A rule written in the app, kept only when it can actually match something.
-      ownRules: [...migrated.own, ...list<LedgerState['ownRules'][number]>(ledgerIn.ownRules, (r) =>
+      ownRules: [...migrated, ...list<LedgerState['ownRules'][number]>(ledgerIn.ownRules, (r) =>
         typeof r.id === 'string' && r.id !== '' &&
         typeof r.searchWord === 'string' && r.searchWord.trim() !== '' &&
         toHandling(r.handling) !== null &&

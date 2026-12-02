@@ -229,7 +229,7 @@ describe('approved rules are immutable (ADR 0046)', () => {
   const excludingRule = prule({ handling: 'exclude', factorCode: 'EXIO-OBS' })
   const mine = (o: Partial<OwnPostingRule> = {}): OwnPostingRule => ({
     ...excludingRule, id: 'E1', handling: 'include', factorCode: null, factorId: 'f-exio-obs-dk',
-    reason: 'Egen regel', approvedOn: '', own: true, editedOn: '2026-12-01', ...o,
+    reason: 'Egen regel', approvedOn: '', own: true, editedOn: '2026-12-01', rowId: 'row-E1', ...o,
   })
   const run = (over: Partial<Parameters<typeof classifyLedger>[0]>, rules = [excludingRule], p = posting({ text: 'DSB ' })) =>
     classifyLedger({ postings: [p], rules: [], manual: {}, ...over }, book([account()], rules))[0]
@@ -278,17 +278,18 @@ describe('approved rules are immutable (ADR 0046)', () => {
 
     expect(classifyLedger({ postings: [p], rules: [], manual: {} })[0]).toMatchObject({ status: 'excluded', hit: { kind: 'posting', rule: { id: 'R33' } } })
 
-    const { disabled, own } = migrateRuleEdits([old], (n) => `E${n}`)
-    expect(disabled).toEqual([{ id: 'e1', ruleId: 'R33', reason: 'Afløst af egen regel (Rettet)', editedOn: '2026-11-13' }])
-    expect(own[0]).toMatchObject({ id: 'E1', searchWord: r33.searchWord, priority: r33.priority, appliesTo: r33.appliesTo, handling: 'include', factorId: 'f-exio-obs-dk' })
+    const own = migrateRuleEdits([old])
+    // The rule stands in R33's place, and its row keeps the change's own GUID — so the save
+    // updates that row instead of writing a second one, and a reload gives the same ids.
+    expect(own[0]).toMatchObject({ id: 'R33', rowId: 'e1', searchWord: r33.searchWord, priority: r33.priority, appliesTo: r33.appliesTo, handling: 'include', factorId: 'f-exio-obs-dk' })
 
-    const after = classifyLedger({ postings: [p], rules: [], manual: {}, disabledRules: disabled, ownRules: own })[0]
+    const after = classifyLedger({ postings: [p], rules: [], manual: {}, ownRules: own })[0]
     expect(after).toMatchObject({ status: 'included', factorId: 'f-exio-obs-dk' })
   })
 
   it('drops a migrated change whose approved rule no longer exists', () => {
     const gone: PostingRuleEdit = { id: 'e9', ruleId: 'R999', handling: 'include', factorId: null, moveTo: null, reason: '', editedOn: '' }
-    expect(migrateRuleEdits([gone], (n) => `E${n}`)).toEqual({ disabled: [], own: [] })
+    expect(migrateRuleEdits([gone])).toEqual([])
   })
 })
 

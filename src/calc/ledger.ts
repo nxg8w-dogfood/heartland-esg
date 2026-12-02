@@ -254,6 +254,11 @@ export type OwnPostingRule = PostingRule & {
   editedOn: string
   /** A factor in the factor table, as on an exception; null uses the account's. Replaces factorCode. */
   factorId: string | null
+  /**
+   * The storage record's own id, a GUID. `id` is the rule's id in the rule book (E1, or an
+   * approved rule's id when this one replaces it), which Dataverse cannot use as a primary key.
+   */
+  rowId: string
 }
 
 export type EffectivePostingRule = PostingRule & { edit?: PostingRuleEdit; own?: true; factorId?: string | null }
@@ -347,26 +352,24 @@ export const builtinRuleBook: RuleBook = {
  */
 /**
  * Changes made under ADR 0018, read from data written before ADR 0046 made approved rules
- * immutable. Each becomes what it always meant: the approved rule switched off, and an own rule
- * in its place carrying what the change did. The approved rule's search word, priority and scope
- * are copied, since a change could never alter them — so the result classifies identically.
+ * immutable. Each becomes what it always meant: an own rule standing in the approved one's place,
+ * carrying what the change did. The approved rule's id, search word, priority and scope are
+ * copied, since a change could never alter them — so the result classifies identically.
  *
  * A change to a rule that is no longer in the rule file is dropped, as `withRuleEdits` dropped it.
  */
-export function migrateRuleEdits(
-  edits: readonly PostingRuleEdit[],
-  nextId: (n: number) => string,
-  book: RuleBook = builtinRuleBook,
-): { disabled: DisabledRule[]; own: OwnPostingRule[] } {
-  const disabled: DisabledRule[] = []
+export function migrateRuleEdits(edits: readonly PostingRuleEdit[], book: RuleBook = builtinRuleBook): OwnPostingRule[] {
   const own: OwnPostingRule[] = []
   for (const e of edits) {
     const approved = book.postingRules.find((r) => r.id === e.ruleId)
     if (!approved) continue
-    disabled.push({ id: e.id, ruleId: e.ruleId, reason: `Afløst af egen regel (${e.reason || 'ændret tidligere'})`, editedOn: e.editedOn })
     own.push({
       ...approved,
-      id: nextId(own.length + 1),
+      // The rule keeps the approved rule's id, so withOwnRules replaces it — which is what the
+      // change always meant. Its row keeps the change's own GUID, so the save updates that row
+      // instead of writing a second one, and reading the account again gives the same ids.
+      id: e.ruleId,
+      rowId: e.id,
       handling: e.handling,
       moveTo: e.moveTo,
       reason: e.reason,
@@ -377,7 +380,7 @@ export function migrateRuleEdits(
       editedOn: e.editedOn,
     })
   }
-  return { disabled, own }
+  return own
 }
 
 /** @deprecated Approved rules are immutable since ADR 0046; kept to read data written before it. */

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { newId } from '../../newId'
 import { defaultPriceIndexSeries, noDeflation } from '../../calc/spend'
 import { tables } from '../../dataverse/schema'
 import { emptyAccount, parseAccount, type AccountData } from '../account'
@@ -63,8 +64,8 @@ function richAccount(): AccountData {
         { id: 'd-a', ruleId: 'R23', reason: 'Gælder ikke os', editedOn: '2026-11-13' },
       ],
       ownRules: [
-        { id: 'E1', priority: 5, searchWord: 'periodisering', appliesTo: null, handling: 'exclude', factorCode: null, factorId: null, moveTo: null, reason: 'Periodisering', approvedOn: '', own: true, editedOn: '2026-12-01' },
-        { id: 'E2', priority: 12, searchWord: 'Dorte Mandrup', appliesTo: 1, handling: 'include', factorCode: null, factorId: 'f-exio-obs-dk', moveTo: 2, reason: 'Udbudsprojekt', approvedOn: '', own: true, editedOn: '2026-12-01' },
+        { id: 'E1', priority: 5, searchWord: 'periodisering', appliesTo: null, handling: 'exclude', factorCode: null, factorId: null, moveTo: null, reason: 'Periodisering', approvedOn: '', own: true, editedOn: '2026-12-01', rowId: 'row-E1' },
+        { id: 'E2', priority: 12, searchWord: 'Dorte Mandrup', appliesTo: 1, handling: 'include', factorCode: null, factorId: 'f-exio-obs-dk', moveTo: 2, reason: 'Udbudsprojekt', approvedOn: '', own: true, editedOn: '2026-12-01', rowId: 'row-E2' },
       ],
       manual: { 'p-b': { postingId: 'p-b', type: 'exclude', factorId: null, category: null, reason: 'Intern' } },
     },
@@ -108,6 +109,27 @@ describe('rows ⇄ group', () => {
     expect(rows.hlesg_linje.get('k4-a')).toMatchObject({ hlesg_lokationid: null })
     expect(rows.hlesg_postering.get('p-b')).toMatchObject({ hlesg_importid: 'imp-a', hlesg_manuelhandling: 748100002, hlesg_manuelbegrundelse: 'Intern' })
     expect(rows.hlesg_regel.get('r-b')).toMatchObject({ hlesg_raekkefoelge: 1, hlesg_aktiv: false })
+    // An own rule is keyed by its record id, and its rule id (E1) lives in the name column.
+    // Dataverse's primary key is a GUID: keying the row by "E1" or "M5" fails the create with
+    // "Cannot convert the literal 'M5' to the expected type 'Edm.Guid'", which broke every save.
+    expect(rows.hlesg_regel.get('row-E1')).toMatchObject({ hlesg_navn: 'E1' })
+    expect(rows.hlesg_regel.has('E1')).toBe(false)
+  })
+
+  it('never keys a rule row by anything but a record id', () => {
+    const a = emptyAccount()
+    const account = {
+      ...a,
+      ledger: {
+        ...a.ledger,
+        ownRules: [{ id: 'E1', rowId: newId(), priority: 5, searchWord: 'x', appliesTo: null, handling: 'exclude' as const, factorCode: null, factorId: null, moveTo: null, reason: '', approvedOn: '', own: true as const, editedOn: '2026-12-02' }],
+        disabledRules: [{ id: newId(), ruleId: 'R33', reason: '', editedOn: '2026-12-02' }],
+      },
+    }
+    const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    for (const key of toRows(group(company('c-1', 'X', account))).hlesg_regel.keys()) {
+      expect(guid.test(key), key).toBe(true)
+    }
   })
 
   it('keeps the built-in table out of Dataverse: only chosen factor sources get a row', () => {
@@ -241,7 +263,7 @@ function richAccount2(): AccountData {
     scope2Lines: re(a.scope2Lines).map((l) => ({ ...l, locationId: 'loc-1-2' })),
     cat1Lines: re(a.cat1Lines), cat4Lines: re(a.cat4Lines), cat4SpendLines: re(a.cat4SpendLines), cat5Lines: re(a.cat5Lines), cat6Lines: re(a.cat6Lines),
     surveys: re(a.surveys), investments: re(a.investments),
-    ledger: { imports: re(a.ledger.imports), postings: re(a.ledger.postings).map((p) => ({ ...p, importId: 'imp-a-2' })), rules: re(a.ledger.rules), disabledRules: re(a.ledger.disabledRules), ownRules: re(a.ledger.ownRules), manual: {} },
+    ledger: { imports: re(a.ledger.imports), postings: re(a.ledger.postings).map((p) => ({ ...p, importId: 'imp-a-2' })), rules: re(a.ledger.rules), disabledRules: re(a.ledger.disabledRules), ownRules: a.ledger.ownRules.map((r) => ({ ...r, rowId: `${r.rowId}-2` })), manual: {} },
   }
 }
 

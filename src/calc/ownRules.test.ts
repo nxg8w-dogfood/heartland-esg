@@ -4,7 +4,7 @@ import { builtinRuleBook, classifyLedger, withOwnRules, type OwnPostingRule } fr
 const own = (over: Partial<OwnPostingRule> = {}): OwnPostingRule => ({
   id: 'own-1', priority: 5, searchWord: 'periodisering', appliesTo: null, handling: 'exclude',
   factorCode: null, factorId: null, moveTo: null, reason: 'Periodisering tæller ikke med', approvedOn: '',
-  own: true, editedOn: '2026-12-01', ...over,
+  own: true, editedOn: '2026-12-01', rowId: 'row-1', ...over,
 })
 
 const posting = (text: string, account = '210003') => ({
