@@ -114,6 +114,10 @@ export const DAYS_IN_WEEK = 7
 
 const formatDays = (n: number) => n.toLocaleString('da-DK', { maximumFractionDigits: 2 })
 
+/** A mode gives no kilometres when either answer behind them is blank. */
+const isMissingAnswer = (answers: ModeAnswers | undefined) =>
+  !finiteOrZero(answers?.distanceKm) || !finiteOrZero(answers?.officeDaysPerWeek)
+
 /** Which of the two answers is missing, so the reader knows which box to fill in. */
 function missingAnswerWarning(answers: ModeAnswers | undefined): string {
   const noDistance = !finiteOrZero(answers?.distanceKm)
@@ -146,8 +150,11 @@ export function surveyResult(survey: Survey, factors: readonly Factor[], period:
     const kmPerYear = invalid ? 0 : finiteOrZero(answers?.distanceKm) * 2 * days * weeks * modeShare * employees
     const kmInPeriod = kmPerYear * share
     // Replies but no kilometres: a blank distance or no office days. `pending` does not catch it —
-    // that one needs km above zero — so the row reads 0 and the survey total looks finished.
-    const unanswered = !invalid && finiteOrZero(answers?.respondents) > 0 && kmPerYear === 0
+    // that one needs km above zero — so the row reads 0 and the survey total looks finished. The
+    // test is the two blank answers, not kmPerYear === 0, which is also zero when the number of
+    // employees is missing — that has its own warning and is not this mode's answer to give.
+    const unanswered =
+      !invalid && finiteOrZero(answers?.respondents) > 0 && isMissingAnswer(answers)
     const factor = findFactor(factors, answers?.factorId ?? mode.factorId, survey.date)
     const factorValue = answers?.customFactor ?? factor?.value ?? null
     return {

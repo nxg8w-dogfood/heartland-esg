@@ -258,6 +258,20 @@ describe('a mode with replies but no kilometres', () => {
     expect(r.unansweredRespondents).toBe(0)
   })
 
+  it('stays quiet about a mode that is answered but has nobody to scale it to', () => {
+    // No employees also gives 0 km, but both answers are there, so this mode has nothing to fix.
+    // The missing head count is the survey's own warning, not a complaint about this row.
+    const r = surveyResult(
+      { ...asOnDev({ distanceKm: 40, officeDaysPerWeek: 3 }), employees: 0 },
+      factors,
+      { start: '2025-08-01', end: '2026-07-31' },
+    )
+    expect(el(r).kmPerYear).toBe(0)
+    expect(el(r).unanswered).toBe(false)
+    expect(el(r).warning).toBeNull()
+    expect(r.unansweredRespondents).toBe(0)
+  })
+
   it('leaves a mode nobody answered for alone', () => {
     // No replies, no distance: nothing is missing, that mode simply is not used.
     expect(run().modes.find((m) => m.mode.id === 'k7-bus')!.unanswered).toBe(false)
