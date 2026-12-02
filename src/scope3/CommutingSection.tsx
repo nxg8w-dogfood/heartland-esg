@@ -163,7 +163,10 @@ function SurveyCard({ result, counted, factors, onChange, onModeChange, onDelete
                   <th scope="row">{m.mode.label}</th>
                   <td><NumberField label={`Besvarelser, ${m.mode.label}`} hideLabel value={a?.respondents ?? null} onCommit={(v) => onModeChange(m.mode.id, { respondents: v })} /></td>
                   <td><NumberField label={`Afstand én vej, ${m.mode.label}`} hideLabel value={a?.distanceKm ?? null} onCommit={(v) => onModeChange(m.mode.id, { distanceKm: v })} /></td>
-                  <td><NumberField label={`Kontordage pr. uge, ${m.mode.label}`} hideLabel value={a?.officeDaysPerWeek ?? null} onCommit={(v) => onModeChange(m.mode.id, { officeDaysPerWeek: v })} /></td>
+                  <td>
+                    <NumberField label={`Kontordage pr. uge, ${m.mode.label}`} hideLabel value={a?.officeDaysPerWeek ?? null} onCommit={(v) => onModeChange(m.mode.id, { officeDaysPerWeek: v })} />
+                    {m.warning && <span className="sub warning-text">{m.warning}</span>}
+                  </td>
                   <td className="num">{formatNumber(m.share * 100, 0)} %</td>
                   <td className="num">{formatNumber(m.kmPerYear, 0)}</td>
                   <td className="num">

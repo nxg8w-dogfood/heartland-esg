@@ -76,6 +76,8 @@ export function accountDetails(account: AccountData, factors: readonly Factor[],
   if (relevant(6) && cat6.pendingCount + cat6Spend.pendingCount) lines(cat6.pendingCount + cat6Spend.pendingCount, 'kategori 6')
   if (relevant(7) && cat7.yearsWithoutSurvey.length) issues.push(`Kategori 7 mangler en pendlerundersøgelse for ${cat7.yearsWithoutSurvey.join(', ')}`)
   if (relevant(7) && cat7.duplicateYears.length) issues.push(`Kategori 7 har flere undersøgelser for ${cat7.duplicateYears.join(', ')}`)
+  const badDays = cat7.surveys.flatMap((r) => r.modes.filter((m) => m.invalid)).length
+  if (relevant(7) && badDays) issues.push(`${badDays} ${badDays === 1 ? 'transportmiddel har' : 'transportmidler har'} flere kontordage pr. uge, end ugen har dage, og tæller ikke med`)
   if (relevant(15) && cat15.pendingCount) issues.push(`${cat15.pendingCount} investeringer i kategori 15 mangler data`)
   if (relevant(15) && cat15.duplicates.length) issues.push(`Kategori 15 har den samme investering flere gange for de samme måneder`)
   const notCalculated = scope3Categories.filter((c) => relevant(c.nr) && !(calculatedCategories as readonly number[]).includes(c.nr))
