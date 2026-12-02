@@ -52,6 +52,11 @@ const n = (v: number | null | undefined): number | null => (typeof v === 'number
 const s = (v: string | null | undefined): string | null => (v == null || v === '' ? null : v)
 const num = (v: Value): number | null => (typeof v === 'number' ? v : null)
 const str = (v: Value): string => (typeof v === 'string' ? v : '')
+/** A date column that may be empty: null rather than '' , so "not recorded" stays distinguishable. */
+const dayOrNull = (v: Value): string | null => (typeof v === 'string' && v !== '' ? v : null)
+/** The survey's covered span, left out entirely when neither end is stored. */
+const covers = (from: string | null, to: string | null) =>
+  from === null && to === null ? {} : { coversFrom: from, coversTo: to }
 const optStr = (v: Value): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined)
 // Revenue is stored in thousands (docs/adr/0024), to the nearest 0,001 of a unit, so a value read
 // back converts to the same number and saving it again changes nothing.
@@ -97,6 +102,7 @@ export function toRows(group: GroupData): Rows {
     for (const sv of a.surveys) {
       put(c('pendling'), sv.id, {
         [COMPANY]: id, [c('navn')]: sv.label, [c('dato')]: sv.date, [c('medarbejdere')]: sv.employees,
+        [c('daekkerfra')]: sv.coversFrom ?? null, [c('daekkertil')]: sv.coversTo ?? null,
         [c('besvarelser')]: sv.responses, [c('arbejdsuger')]: sv.workWeeksPerYear, [c('svar')]: JSON.stringify(sv.modes),
       })
     }
@@ -307,6 +313,8 @@ export function fromRows(rows: Rows, view: { activeCompanyId?: string; activePer
         cat6Lines: lines('cat6Lines') as ActivityLine[],
         surveys: byDate(of(c('pendling'), id).map(([key, r]): Survey => ({
           id: key, label: str(r[c('navn')]), date: str(r[c('dato')]), employees: num(r[c('medarbejdere')]),
+          // Only when recorded, so a survey saved before the span existed round-trips unchanged.
+          ...covers(dayOrNull(r[c('daekkerfra')]), dayOrNull(r[c('daekkertil')])),
           responses: num(r[c('besvarelser')]), workWeeksPerYear: num(r[c('arbejdsuger')]), modes: JSON.parse(str(r[c('svar')]) || '{}') as Survey['modes'],
         }))),
         investments: byDate(of(c('investering'), id).map(([key, r]) => investmentFrom(key, r))),

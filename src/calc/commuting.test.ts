@@ -284,3 +284,66 @@ describe('a mode with replies but no kilometres', () => {
     expect(m.warning).toContain('En uge har 7 dage')
   })
 })
+
+describe("the span a survey's answers cover (ADR 0050)", () => {
+  const base = {
+    id: 's1', label: 'Pendlingsundersøgelse', employees: 10, responses: 10, workWeeksPerYear: 46,
+    modes: { 'k7-benzin': { respondents: 10, distanceKm: 20, officeDaysPerWeek: 5 } },
+  }
+  const fiscal = { start: '2025-08-01', end: '2026-07-31' }
+  const run = (survey: Survey, period = fiscal) => surveyResult(survey, factors, period)
+
+  it('stands for the calendar year of its date when no span is recorded, as before', () => {
+    const r = run({ ...base, date: '2025-08-01' })
+    expect(r.covers).toEqual({ start: '2025-01-01', end: '2025-12-31' })
+    // Five months of 2025 fall in the fiscal year: the share it had before the span existed.
+    expect(r.yearShare).toBeCloseTo(yearShare(2025, fiscal), 10)
+  })
+
+  it('uses the recorded span instead, which the survey date does not have to sit inside', () => {
+    // Taken in August 2025, describing the fiscal year it opens: the whole period, not five months.
+    const r = run({ ...base, date: '2025-08-01', coversFrom: '2025-08-01', coversTo: '2026-07-31' })
+    expect(r.covers).toEqual({ start: '2025-08-01', end: '2026-07-31' })
+    expect(r.yearShare).toBeCloseTo(1, 2)
+    expect(r.total).toBeGreaterThan(run({ ...base, date: '2025-08-01' }).total)
+  })
+
+  it('counts only the part of the span that falls in the period', () => {
+    const r = run({ ...base, date: '2026-01-15', coversFrom: '2026-01-01', coversTo: '2026-12-31' }, fiscal)
+    // January to July: seven months of the covered year.
+    expect(r.yearShare).toBeCloseTo(212 / 365, 2)
+  })
+
+  it('ignores a half-filled or backwards span and falls back to the date', () => {
+    for (const patch of [{ coversFrom: '2025-08-01' }, { coversTo: '2026-07-31' }, { coversFrom: '2026-07-31', coversTo: '2025-08-01' }]) {
+      const r = run({ ...base, date: '2025-08-01', ...patch })
+      expect(r.covers, JSON.stringify(patch)).toEqual({ start: '2025-01-01', end: '2025-12-31' })
+    }
+  })
+
+  it('calls two surveys duplicates when their spans overlap, whatever years they are dated in', () => {
+    // The fiscal year to July 2026 and calendar 2026 share seven months; by date alone, one is a
+    // 2025 survey and the other a 2026 survey, and neither looked like a duplicate.
+    const c7 = category7([
+      { ...base, id: 'a', date: '2025-08-01', coversFrom: '2025-08-01', coversTo: '2026-07-31' },
+      { ...base, id: 'b', date: '2026-01-15', coversFrom: '2026-01-01', coversTo: '2026-12-31' },
+    ], factors, fiscal)
+    expect(c7.duplicateYears).toEqual([2025, 2026])
+  })
+
+  it('does not call them duplicates when the spans meet without overlapping', () => {
+    const c7 = category7([
+      { ...base, id: 'a', date: '2025-08-01', coversFrom: '2025-08-01', coversTo: '2025-12-31' },
+      { ...base, id: 'b', date: '2026-01-15', coversFrom: '2026-01-01', coversTo: '2026-07-31' },
+    ], factors, fiscal)
+    expect(c7.duplicateYears).toEqual([])
+    expect(c7.yearsWithoutSurvey).toEqual([])
+  })
+
+  it('reports a year no span touches', () => {
+    const c7 = category7([
+      { ...base, id: 'a', date: '2025-08-01', coversFrom: '2025-08-01', coversTo: '2025-12-31' },
+    ], factors, fiscal)
+    expect(c7.yearsWithoutSurvey).toEqual([2026])
+  })
+})

@@ -16,7 +16,7 @@
 // period's days ÷ 365, so two surveys in a two-year period counted the commuting twice.
 
 import type { Factor } from '../data/factors'
-import { dayValue, periodYearsList, yearShare, type Period } from './dates'
+import { dayValue, periodYearsList, spanShare, spansOverlap, type Period } from './dates'
 import { findFactor } from './findFactor'
 
 export const commutingModes = [
@@ -49,7 +49,16 @@ export type ModeAnswers = {
 export type Survey = {
   id: string
   label: string
+  /** When the survey was taken — not what it covers; see coversFrom/coversTo */
   date: string
+  /**
+   * The span the answers describe, which is not the same as when they were given: a survey taken
+   * in August 2025 can cover the fiscal year to 31.07.2026. Both ends are needed; with either
+   * missing, the survey stands for the calendar year of its date, as it did before this was
+   * recorded.
+   */
+  coversFrom?: string | null
+  coversTo?: string | null
   employees: number | null
   /** Number of replies; only used to show the response rate */
   responses: number | null
@@ -85,8 +94,10 @@ export type SurveyResult = {
   totalRespondents: number
   /** Replies ÷ employees, as a percentage; null when either is missing */
   responseRate: number | null
-  /** The calendar year the survey stands for, or null for an invalid date */
+  /** The calendar year the covered span starts in, or null when no span can be read */
   year: number | null
+  /** The span the answers describe: recorded on the survey, or the calendar year of its date */
+  covers: Period | null
   /** Share of the survey's year that falls in the period, 0 to 1 */
   yearShare: number
   /** tCO2e for a whole year, before scaling to the period */
@@ -133,13 +144,29 @@ function missingAnswerWarning(answers: ModeAnswers | undefined): string {
   return `${what}, så besvarelserne for dette transportmiddel giver 0 km og tæller ikke med i totalen.`
 }
 
+/**
+ * The span a survey's answers describe: the one it records, or the calendar year of its date when
+ * it records none. Null when neither can be read, so the survey counts nothing.
+ */
+export function surveyCovers(survey: Survey): Period | null {
+  const from = survey.coversFrom
+  const to = survey.coversTo
+  if (from && to && !Number.isNaN(dayValue(from)) && !Number.isNaN(dayValue(to)) && dayValue(from) <= dayValue(to)) {
+    return { start: from, end: to }
+  }
+  const day = dayValue(survey.date)
+  if (Number.isNaN(day)) return null
+  const year = new Date(day).getUTCFullYear()
+  return { start: `${year}-01-01`, end: `${year}-12-31` }
+}
+
 export function surveyResult(survey: Survey, factors: readonly Factor[], period: Period): SurveyResult {
   const totalRespondents = commutingModes.reduce((t, m) => t + finiteOrZero(survey.modes[m.id]?.respondents), 0)
   const employees = finiteOrZero(survey.employees)
   const weeks = finiteOrZero(survey.workWeeksPerYear)
-  const day = dayValue(survey.date)
-  const year = Number.isNaN(day) ? null : new Date(day).getUTCFullYear()
-  const share = year === null ? 0 : yearShare(year, period)
+  const covers = surveyCovers(survey)
+  const year = covers === null ? null : new Date(dayValue(covers.start)).getUTCFullYear()
+  const share = covers === null ? 0 : spanShare(covers, period)
 
   const modes = commutingModes.map((mode): ModeResult => {
     const answers = survey.modes[mode.id]
@@ -190,6 +217,7 @@ export function surveyResult(survey: Survey, factors: readonly Factor[], period:
     totalRespondents,
     responseRate: survey.responses != null && employees > 0 ? (replies / employees) * 100 : null,
     year,
+    covers,
     yearShare: share,
     annualT: modes.reduce((t, m) => t + (m.kmPerYear * finiteOrZero(m.factorValue)) / 1000, 0),
     total: modes.reduce((t, m) => t + m.tCO2e, 0),
@@ -198,12 +226,26 @@ export function surveyResult(survey: Survey, factors: readonly Factor[], period:
 
 export function category7(surveys: readonly Survey[], factors: readonly Factor[], period: Period): Category7 {
   const results = surveys.map((s) => surveyResult(s, factors, period)).filter((r) => r.yearShare > 0)
-  const perYear = new Map<number, number>()
-  for (const r of results) perYear.set(r.year!, (perYear.get(r.year!) ?? 0) + 1)
+  // Two surveys count twice wherever their spans overlap, whatever years they are dated in: a
+  // survey covering the fiscal year to July 2026 and one covering calendar 2026 share seven months.
+  const overlapping = new Set<number>()
+  for (let i = 0; i < results.length; i++) {
+    for (let j = i + 1; j < results.length; j++) {
+      const a = results[i].covers
+      const b = results[j].covers
+      if (a && b && spansOverlap(a, b)) {
+        overlapping.add(results[i].year!)
+        overlapping.add(results[j].year!)
+      }
+    }
+  }
+  // A year nothing covers at all; a partly covered year is reported by the share on each survey.
+  const covered = (year: number) =>
+    results.some((r) => r.covers && spansOverlap(r.covers, { start: `${year}-01-01`, end: `${year}-12-31` }))
   return {
     surveys: results,
     total: results.reduce((t, r) => t + r.total, 0),
-    duplicateYears: [...perYear].filter(([, n]) => n > 1).map(([y]) => y),
-    yearsWithoutSurvey: periodYearsList(period).filter((y) => !perYear.has(y)),
+    duplicateYears: [...overlapping].sort((a, b) => a - b),
+    yearsWithoutSurvey: periodYearsList(period).filter((y) => !covered(y)),
   }
 }
