@@ -47,7 +47,9 @@ export function CommutingSection({ cat7, surveys, setSurveys, factors, period }:
       <p className="muted">
         Opgøres ud fra en pendlingsundersøgelse, der skaleres op til hele medarbejderstaben: for
         hvert transportmiddel er km pr. år = afstand én vej × 2 × kontordage pr. uge × arbejdsuger
-        × andel af besvarelserne × antal medarbejdere. Hver undersøgelse gælder for det kalenderår,
+        × andel af besvarelserne × antal medarbejdere. Afstand og kontordage er gennemsnit pr. person
+        blandt dem, der har svaret for transportmidlet, ikke summen af besvarelserne. Hver
+        undersøgelse gælder for det kalenderår,
         den er dateret i, og tæller med for den del af året, der ligger i perioden. Et regnskabsår fra
         juli til juni bruger altså halvdelen af hvert års undersøgelse.
       </p>
@@ -154,8 +156,8 @@ function SurveyCard({ result, counted, factors, onChange, onModeChange, onDelete
             <tr>
               <th scope="col">Transportmiddel</th>
               <th scope="col">Besvarelser</th>
-              <th scope="col">Afstand én vej (km)</th>
-              <th scope="col">Kontordage pr. uge</th>
+              <th scope="col">Afstand én vej (km)<span className="sub">gennemsnit pr. person</span></th>
+              <th scope="col">Kontordage pr. uge<span className="sub">gennemsnit pr. person</span></th>
               <th scope="col" className="num">Andel</th>
               <th scope="col" className="num">km pr. år</th>
               <th scope="col" className="num">Faktor</th>
@@ -170,9 +172,9 @@ function SurveyCard({ result, counted, factors, onChange, onModeChange, onDelete
                 <tr key={m.mode.id}>
                   <th scope="row">{m.mode.label}</th>
                   <td><NumberField label={`Besvarelser, ${m.mode.label}`} hideLabel value={a?.respondents ?? null} onCommit={(v) => onModeChange(m.mode.id, { respondents: v })} /></td>
-                  <td><NumberField label={`Afstand én vej, ${m.mode.label}`} hideLabel value={a?.distanceKm ?? null} onCommit={(v) => onModeChange(m.mode.id, { distanceKm: v })} /></td>
+                  <td><NumberField label={`Afstand én vej i gennemsnit pr. person, ${m.mode.label}`} hideLabel value={a?.distanceKm ?? null} onCommit={(v) => onModeChange(m.mode.id, { distanceKm: v })} /></td>
                   <td>
-                    <NumberField label={`Kontordage pr. uge, ${m.mode.label}`} hideLabel value={a?.officeDaysPerWeek ?? null} onCommit={(v) => onModeChange(m.mode.id, { officeDaysPerWeek: v })} />
+                    <NumberField label={`Kontordage pr. uge i gennemsnit pr. person, ${m.mode.label}`} hideLabel value={a?.officeDaysPerWeek ?? null} onCommit={(v) => onModeChange(m.mode.id, { officeDaysPerWeek: v })} />
                     {m.warning && <span className="sub warning-text">{m.warning}</span>}
                   </td>
                   <td className="num">{formatNumber(m.share * 100, 0)} %</td>
